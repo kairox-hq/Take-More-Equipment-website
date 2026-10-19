@@ -41,11 +41,14 @@ const indexable = process.env.VERCEL_ENV === "production";
 export const metadata: Metadata = {
   metadataBase: new URL(`https://${site.domain}`),
   ...(indexable ? {} : { robots: { index: false, follow: false } }),
-  title: "Take More — Refurbished Catering Equipment, Cape Town",
+  title: {
+    default: "Take More — Second-hand Catering Equipment, Cape Town",
+    template: "%s — Take More — Second-hand Catering Equipment, Cape Town",
+  },
   description:
     "Second-hand catering equipment, furniture and home finds at affordable prices. Browse photos and condition descriptions, then visit our Montague Gardens warehouse.",
   openGraph: {
-    title: "Take More — Refurbished Catering Equipment, Cape Town",
+    title: "Take More — Second-hand Catering Equipment, Cape Town",
     description:
       "Quality equipment. Great prices. Browse catering equipment, furniture and home finds, then visit the warehouse.",
     locale: "en_ZA",

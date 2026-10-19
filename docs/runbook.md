@@ -481,3 +481,34 @@ The website uses **Finance**, OPS uses **Rental Finance**, and condition code B 
 stored. The Facebook button links to the public page configured in `apps/web/src/data/site.ts`.
 The condition guide remains at `/conditions`;
 `/before-you-buy` is linked from product pages, Delivery & Collection and the footer.
+
+## Catalogue and checkout changes
+
+Apply the `catalogue_groups_and_searchable_tags`, `strict_customer_request_matching`
+`manual_delivery_cash_and_sales_channels`, `checkout_field_permissions` and
+`typed_request_match_scores` migrations before releasing the
+corresponding Ops build. Lookup IDs and URL slugs are retained where meanings
+stay the same; merged options are retired after moving their references.
+Ambiguous item titles retain their existing classification.
+
+Customer matching uses the same eligibility gate in both staff panels and the
+queued suggestions. Category, subcategory, maximum budget, minimum condition and
+all selected “Must have” tags constrain matches. Known item nouns and explicit
+material, power and capacity requirements also constrain free-text requests;
+unrecognised descriptions require title/brand/model evidence. This is a
+conservative rules-based matcher; staff should record a subcategory and tags for
+requirements that need precision. It does not interpret every natural-language
+request. Queuing a match does not send a customer message.
+
+Delivery has one price source per order: `distance` computes the existing rate;
+`manual` retains the amount staff enter in `delivery_fee_cents` and clears the
+kilometres. The sources never add together. Collection clears the fee. Actual
+receipts remain intact when a delivery fee changes, and existing invoice
+revision triggers update the total and balance while keeping prior documents.
+
+Cash is supported for normal sales and receipts. Sales channel is independent
+of payment method: Warehouse, Bobshop or Gumtree, with an optional platform
+reference for the latter two. Historical orders have an unrecorded channel;
+new orders default to Warehouse. The Orders overview reports net payments
+received by channel, excludes cancelled orders and keeps unrecorded history
+visible separately.

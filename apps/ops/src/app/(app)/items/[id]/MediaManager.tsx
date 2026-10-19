@@ -387,7 +387,7 @@ export default function MediaManager({
                       <img
                         src={failure.preview}
                         alt=""
-                        className="w-8 h-8 rounded-md object-cover border border-border shrink-0"
+                        className="w-8 h-8 rounded-md object-contain border border-border shrink-0"
                       />
                     ) : (
                       <span className="w-8 h-8 rounded-md border border-border flex items-center justify-center text-muted shrink-0">
@@ -447,7 +447,7 @@ export default function MediaManager({
                       preload="metadata"
                       muted
                       playsInline
-                      className="w-full h-full object-cover"
+                      className="w-full h-full object-contain"
                     />
                     <span className="absolute inset-0 flex items-center justify-center pointer-events-none">
                       <span className="w-7 h-7 rounded-full bg-background/70 border border-border flex items-center justify-center text-white">
@@ -460,7 +460,7 @@ export default function MediaManager({
                   <img
                     src={mediaUrl(m, "card") ?? ""}
                     alt=""
-                    className="w-full h-full object-cover"
+                    className="w-full h-full object-contain"
                   />
                 )}
               </div>

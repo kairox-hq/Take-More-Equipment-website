@@ -8,7 +8,7 @@ import { GRADES } from "@/data/equipment";
 
 export const metadata: Metadata = {
   alternates: { canonical: "/conditions" },
-  title: "Condition & Inspection — Take More",
+  title: "Condition & Inspection",
   description:
     "What New, Like New, Used and Fair mean, and what to check when you visit the warehouse.",
 };

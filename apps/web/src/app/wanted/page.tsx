@@ -20,7 +20,7 @@ import { site, whatsappLink } from "@/data/site";
 
 export const metadata: Metadata = {
   alternates: { canonical: "/wanted" },
-  title: "Looking for something specific? — Take More",
+  title: "Looking for something specific?",
   description:
     "Tell us what equipment you are looking for and your budget. We will let you know when a suitable item becomes available, with photos and prices.",
 };

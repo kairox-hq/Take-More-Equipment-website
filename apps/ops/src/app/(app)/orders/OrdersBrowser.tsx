@@ -8,6 +8,9 @@ import {
   purchaseOption,
   planBalance,
   PAYMENT_METHOD_LABELS,
+  SALES_CHANNELS,
+  SALES_CHANNEL_LABELS,
+  type SalesChannel,
   formatPhone,
   isOutOnHire,
   normalisePhone,
@@ -73,6 +76,12 @@ const customerOf = (order: OrderRow): string => {
 export default function OrdersBrowser({ orders }: { orders: OrderRow[] }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
+  const [channel, setChannel] = useState<SalesChannel | "all" | "unrecorded">("all");
+  const channelTotals = useMemo(() => [...SALES_CHANNELS, "unrecorded" as const].map(value => {
+    const sales = orders.filter(o => o.kind === "sale" && o.status !== "void" && (o.sales_channel ?? "unrecorded") === value);
+    return { value, count: sales.length, received: sales.reduce((sum, o) =>
+      sum + planBalance(o, o.charged_total_cents ?? 0, o.receipts).received, 0) };
+  }), [orders]);
 
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -81,6 +90,8 @@ export default function OrdersBrowser({ orders }: { orders: OrderRow[] }) {
     const asPhone = normalisePhone(query);
 
     return orders.filter((order) => {
+      if (channel !== "all" && order.kind !== "sale") return false;
+      if (channel !== "all" && (order.sales_channel ?? "unrecorded") !== channel) return false;
       const b = planBalance(order, order.charged_total_cents ?? 0, order.receipts);
       if (filter === "payjustnow" && purchaseOption(order) !== "payjustnow") return false;
       if (filter === "out" && !isOutOnHire(order)) return false;
@@ -93,6 +104,8 @@ export default function OrdersBrowser({ orders }: { orders: OrderRow[] }) {
 
       const haystack = [
         order.code,
+        order.sales_channel ? SALES_CHANNEL_LABELS[order.sales_channel] : null,
+        order.sales_channel_reference,
         order.lead?.full_name,
         order.lead?.business_name,
         order.lead?.phone,
@@ -104,10 +117,28 @@ export default function OrdersBrowser({ orders }: { orders: OrderRow[] }) {
 
       return haystack.includes(term);
     });
-  }, [orders, query, filter]);
+  }, [orders, query, filter, channel]);
 
   return (
     <>
+      <p className="text-xs text-muted mb-2">Payments received by sales channel · all non-cancelled sales, after refunds</p>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 mb-4">
+        {channelTotals.map(t => <button key={t.value} type="button" aria-pressed={channel === t.value}
+          onClick={() => setChannel(channel === t.value ? "all" : t.value)}
+          className={`text-left p-3 rounded-xl border bg-card ${channel === t.value ? "border-accent" : "border-border"}`}>
+          <span className="block text-xs text-muted">{t.value === "unrecorded" ? "Unrecorded" : SALES_CHANNEL_LABELS[t.value]}</span>
+          <span className="block text-lg mt-1">{rands(t.received)}</span>
+          <span className="text-xs text-muted">{t.count} order{t.count === 1 ? "" : "s"}</span>
+        </button>)}
+      </div>
+      <label className="block text-xs text-muted mb-4">Sales channel
+        <select aria-label="Filter sales channel" value={channel} onChange={e => setChannel(e.target.value as typeof channel)}
+          className="block mt-1 bg-card border border-border rounded-xl px-3 py-2 text-sm text-white">
+          <option value="all">All channels</option>
+          {SALES_CHANNELS.map(c => <option key={c} value={c}>{SALES_CHANNEL_LABELS[c]}</option>)}
+          <option value="unrecorded">Unrecorded</option>
+        </select>
+      </label>
       <div className="flex flex-col sm:flex-row gap-3 mb-3 max-w-3xl">
         <div className="relative flex-1">
           <iconify-icon
@@ -173,6 +204,8 @@ export default function OrdersBrowser({ orders }: { orders: OrderRow[] }) {
                     <p className="text-[11px] font-light text-muted truncate">
                       {[
                         `${machines} item${machines === 1 ? "" : "s"}`,
+                        order.kind === "sale" ? order.sales_channel ? SALES_CHANNEL_LABELS[order.sales_channel] : "Channel unrecorded" : null,
+                        order.kind === "sale" ? order.sales_channel_reference : null,
                         order.sale_plan ? SALE_PLAN_LABELS[order.sale_plan] : null,
                         order.kind === "hire" && order.hire_start && order.hire_end
                           ? `${orderDate.format(new Date(order.hire_start))} – ${orderDate.format(new Date(order.hire_end))}`

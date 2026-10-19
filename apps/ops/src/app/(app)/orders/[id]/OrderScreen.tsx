@@ -33,6 +33,7 @@ import type {
 import CustomerPicker from "./CustomerPicker";
 import ProductPicker from "./ProductPicker";
 import DeliveryPanel from "./DeliveryPanel";
+import SalesChannelPanel from "./SalesChannelPanel";
 import InstallationPanel from "./InstallationPanel";
 import HirePanel from "./HirePanel";
 import SalePlanPanel from "./SalePlanPanel";
@@ -94,6 +95,8 @@ export default function OrderScreen({
   /** Hire dates typed but not yet saved. The pay button waits for them. */
   const [planDirty, setPlanDirty] = useState(false);
   const [chargesDirty, setChargesDirty] = useState(false);
+  const [deliveryDirty, setDeliveryDirty] = useState(false);
+  const [channelDirty, setChannelDirty] = useState(false);
   const [hireDirty, setHireDirty] = useState(false);
 
   /**
@@ -388,7 +391,7 @@ export default function OrderScreen({
         {option === 'payjustnow' && <p className="mt-3 text-xs text-muted">Record the payment received from PayJustNow. Customer instalments are handled by the provider.</p>}
       </Panel>
 
-      {!hire && option && option !== 'immediate' && option !== 'payjustnow' && <SalePlanPanel key={`${order.id}-${order.plan_confirmed_at ?? order.sale_plan}-${order.sold_total_cents ?? "quote"}`} order={order} listTotal={listTotal} financeInitialPercent={financeInitialPercent} busy={busy || chargesDirty} onDone={handled} onDirty={setPlanDirty} />}
+      {!hire && option && option !== 'immediate' && option !== 'payjustnow' && <SalePlanPanel key={`${order.id}-${order.plan_confirmed_at ?? order.sale_plan}-${order.sold_total_cents ?? "quote"}`} order={order} listTotal={listTotal} financeInitialPercent={financeInitialPercent} busy={busy || chargesDirty || deliveryDirty || channelDirty} onDone={handled} onDirty={setPlanDirty} />}
 
       {hire && (
         <HirePanel
@@ -401,7 +404,10 @@ export default function OrderScreen({
         />
       )}
 
-      <DeliveryPanel order={order} locked={order.status !== "draft"} busy={busy} onDone={handled} />
+      {!hire && <SalesChannelPanel key={`${order.id}-${order.sales_channel}-${order.sales_channel_reference}`} order={order}
+        busy={busy} onDirty={setChannelDirty} onDone={handled} />}
+      <DeliveryPanel key={`${order.id}-${order.delivery}-${order.delivery_fee_mode}-${order.delivery_fee_cents}-${order.delivery_address}-${order.delivery_km}`}
+        order={order} locked={order.status !== "draft"} busy={busy} onDirty={setDeliveryDirty} onDone={handled} />
       {option === "asset_finance" && <InstallationPanel key={`${order.id}-${order.installation_quote_cents}-${order.installation_accepted}`} order={order} busy={busy} onDirty={setChargesDirty} onDone={handled} />}
 
       {/* Above the payment, because it is written DURING the conversation —
@@ -432,14 +438,14 @@ export default function OrderScreen({
               }
             : null
         }
-        busy={busy || planDirty || chargesDirty}
+        busy={busy || planDirty || chargesDirty || deliveryDirty || channelDirty}
         track={track}
         beforeConfirm={flush}
         onDone={handled}
       />}
 
       {(hire || option === "immediate" || option === "payjustnow") && order.charges_ready && (order.status !== "draft" || order.receipts.length > 0) &&
-        <PaymentLedger order={order} totalCents={chargedTotal} busy={busy || chargesDirty} onDone={handled} />}
+        <PaymentLedger order={order} totalCents={chargedTotal} busy={busy || chargesDirty || deliveryDirty || channelDirty} onDone={handled} />}
 
       {!locked && !order.sold_by && option !== 'immediate' && option !== 'payjustnow' && option !== 'hire' && <Button variant="danger" disabled={busy} onClick={() => void discard()}>Discard draft &amp; release items</Button>}
 
@@ -456,7 +462,7 @@ export default function OrderScreen({
         // has been corrected since the customer was given one.
         chargedTotalCents={chargedTotal}
         configured={invoicing}
-        busy={busy || chargesDirty || hireDirty || planDirty}
+        busy={busy || chargesDirty || deliveryDirty || channelDirty || hireDirty || planDirty}
         onDone={handled}
       />
 

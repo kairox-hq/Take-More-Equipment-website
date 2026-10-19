@@ -20,7 +20,7 @@ import { unsubscribeByToken } from "./actions";
  */
 
 export const metadata: Metadata = {
-  title: "Unsubscribe — Take More",
+  title: "Unsubscribe",
   robots: { index: false, follow: false },
 };
 

@@ -11,6 +11,7 @@ import type {
   OrderKind,
   OrderStatus,
   PaymentMethod,
+  SalesChannel,
 } from "@takemore/core";
 import type { MediaRef } from "./media";
 
@@ -34,6 +35,9 @@ const orEmpty = <T>(
 };
 
 export type OrderRow = SaleTerms & OrderCharges & {
+  sales_channel: SalesChannel | null;
+  sales_channel_reference: string | null;
+  delivery_fee_mode: "distance" | "manual";
   charges_ready: boolean;
   purchase_option: PurchaseOption | null;
   sale_plans_ready: boolean;
@@ -58,6 +62,7 @@ export type OrderRow = SaleTerms & OrderCharges & {
 };
 
 const ORDER_LIST_SELECT = `
+  sales_channel, sales_channel_reference, delivery_fee_mode,
   id, code, status, kind, hire_start, hire_end, hire_returned_at,
   purchase_option, sale_plan, plan_start, plan_months, plan_payment_day, plan_deposit_cents, plan_final_due, plan_confirmed_at,
   receipts:order_receipts(id,amount_cents,entry_kind,method,reference,received_on,recorded_at),
@@ -99,6 +104,9 @@ export async function listOrders(): Promise<OrderRow[]> {
 }
 
 export type OrderDetail = SaleTerms & OrderCharges & {
+  sales_channel: SalesChannel | null;
+  sales_channel_reference: string | null;
+  delivery_fee_mode: "distance" | "manual";
   charges_ready: boolean;
   purchase_option: PurchaseOption | null;
   sale_plans_ready: boolean;
@@ -146,7 +154,7 @@ export type OrderDetail = SaleTerms & OrderCharges & {
 
 export async function getOrder(id: string): Promise<OrderDetail | null> {
   const client = await supabase();
-  const select = `id, code, status, kind, hire_start, hire_end, hire_returned_at,
+  const select = `sales_channel, sales_channel_reference, delivery_fee_mode, id, code, status, kind, hire_start, hire_end, hire_returned_at,
        purchase_option, sale_plan, plan_start, plan_months, plan_payment_day, plan_deposit_cents, plan_final_due, plan_confirmed_at,
        receipts:order_receipts(id,amount_cents,entry_kind,method,reference,received_on,recorded_at),
        lead_id, sold_total_cents, delivery, delivery_address,

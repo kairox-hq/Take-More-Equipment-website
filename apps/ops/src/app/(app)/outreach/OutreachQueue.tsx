@@ -152,7 +152,7 @@ export default function OutreachQueue({
                 <div className="w-12 h-12 rounded-xl overflow-hidden bg-background border border-border shrink-0">
                   {group[0].itemImage ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={group[0].itemImage} alt="" className="w-full h-full object-cover" />
+                    <img src={group[0].itemImage} alt="" className="w-full h-full object-contain" />
                   ) : (
                     <div className="w-full h-full flex items-center justify-center text-muted">
                       <iconify-icon

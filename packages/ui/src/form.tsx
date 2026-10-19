@@ -29,12 +29,14 @@ const CONTROL =
   "disabled:opacity-40 disabled:cursor-not-allowed";
 
 export function Field({
+  as: Tag = "label",
   label,
   hint,
   error,
   required,
   children,
 }: {
+  as?: "label" | "div";
   label: string;
   hint?: ReactNode;
   error?: string | null;
@@ -42,7 +44,7 @@ export function Field({
   children: ReactNode;
 }) {
   return (
-    <label className="block">
+    <Tag className="block" role={Tag === "div" ? "group" : undefined} aria-label={Tag === "div" ? label : undefined}>
       <span className="flex items-baseline justify-between gap-3 mb-1.5">
         <span className="text-xs font-medium tracking-wide text-white/80">
           {label}
@@ -52,7 +54,7 @@ export function Field({
       </span>
       {children}
       {error && <span className="block mt-1 text-[11px] text-status-sold">{error}</span>}
-    </label>
+    </Tag>
   );
 }
 

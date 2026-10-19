@@ -60,7 +60,7 @@ export default function Catalogue({
           </h2>
         </div>
         <p className="text-muted font-light text-sm leading-relaxed max-w-sm">
-          {segment === "homestaging" ? "Explore the furniture and decor currently available. Find the piece that makes your space feel like yours." : "Browse our current catering equipment. Photographs, condition and asking prices, all in one place."}
+          Browse our current stock, with photos, condition details and prices all in one place.
         </p>
       </div>
 

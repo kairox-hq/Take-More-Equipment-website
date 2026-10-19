@@ -3,7 +3,7 @@ import Link from "next/link";
 import PageShell from "@/components/PageShell";
 
 export const metadata: Metadata = {
-  title: "Before You Buy — Collection & Delivery — Take More",
+  title: "Before You Buy — Collection & Delivery",
   description: "Viewing, suitability, access, transport and delivery arrangements before buying from Take More.",
   alternates: { canonical: "/before-you-buy" },
 };
@@ -17,7 +17,7 @@ const sections = [
     "Please confirm these details before purchasing, as suitability for your premises is your responsibility. If you’re unsure, our team is happy to help you check what you need.",
   ]],
   ["Delivery charges", [
-    "Delivery is charged separately. If an accurately described item is delivered and you change your mind, or have not checked the measurements, access or stated connection requirements, the completed delivery charge remains payable.",
+    "Delivery is quoted separately. If an accurately described item is delivered and you change your mind, or have not checked the measurements, access or stated connection requirements, the completed delivery charge remains payable.",
     "Tell us about stairs, narrow entrances or restricted access before arranging delivery. Any additional handling charges will be confirmed beforehand.",
   ]],
   ["Collection and your own transport", [

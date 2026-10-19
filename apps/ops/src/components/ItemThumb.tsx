@@ -57,7 +57,7 @@ export default function ItemThumb({
           alt=""
           loading="lazy"
           onError={() => setFailed(photo)}
-          className={`w-full h-full object-cover ${imageClassName}`}
+          className={`w-full h-full object-contain ${imageClassName}`}
         />
       ) : clipUrl ? (
         <div className="relative w-full h-full">
@@ -68,7 +68,7 @@ export default function ItemThumb({
             preload="metadata"
             muted
             playsInline
-            className={`w-full h-full object-cover ${imageClassName}`}
+            className={`w-full h-full object-contain ${imageClassName}`}
           />
           <span className="absolute inset-0 flex items-center justify-center pointer-events-none">
             <span className="w-5 h-5 rounded-full bg-background/70 border border-border flex items-center justify-center text-white">

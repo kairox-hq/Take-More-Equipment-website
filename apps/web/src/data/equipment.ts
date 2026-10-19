@@ -13,7 +13,7 @@ import type { PublicAvailability, Segment } from "@takemore/core";
  */
 
 export { CONDITION_GRADES as GRADES } from "@takemore/core";
-import { DELIVERY_RULE_LABEL, CONDITION_GRADES as GRADES } from "@takemore/core";
+import { CONDITION_GRADES as GRADES } from "@takemore/core";
 export type Grade = (typeof GRADES)[number];
 
 /**
@@ -168,12 +168,12 @@ export function deliveryFor(item: Equipment) {
   return item.weightKg > 0 && item.weightKg <= 30
     ? {
         headline: "Nationwide courier",
-        detail: "2–4 working days to most major centres, quoted on enquiry.",
+        detail: "2–4 working days to most major centres. Delivery is quoted separately.",
       }
     : {
         headline: "Delivered or collected",
         detail:
-          `Collect from Montague Gardens or arrange delivery: ${DELIVERY_RULE_LABEL}.`,
+          "Collect from Montague Gardens or arrange delivery. Delivery is quoted separately.",
       };
 }
 

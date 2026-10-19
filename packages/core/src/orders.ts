@@ -38,7 +38,7 @@ export const isOutOnHire = (order: {
   hire_returned_at: string | null;
 }): boolean => order.kind === "hire" && order.status === "paid" && !order.hire_returned_at;
 
-export const PAYMENT_METHODS = ["card_machine", "bank_transfer", "payjustnow"] as const;
+export const PAYMENT_METHODS = ["cash", "card_machine", "bank_transfer", "payjustnow"] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 export const REFUND_METHODS = ["cash", "card_machine", "bank_transfer"] as const;
 export type RefundMethod = (typeof REFUND_METHODS)[number];
@@ -53,9 +53,15 @@ export const REFUND_METHOD_LABELS: Record<RefundMethod, string> = {
  */
 export const PAYMENT_METHOD_LABELS: Record<PaymentMethod | RefundMethod, string> = {
   cash: "Cash",
-  card_machine: "Card machine",
-  bank_transfer: "Bank transfer",
+  card_machine: "Card",
+  bank_transfer: "EFT / Bank Transfer",
   payjustnow: "PayJustNow",
+};
+
+export const SALES_CHANNELS = ["warehouse", "bobshop", "gumtree"] as const;
+export type SalesChannel = (typeof SALES_CHANNELS)[number];
+export const SALES_CHANNEL_LABELS: Record<SalesChannel, string> = {
+  warehouse: "Warehouse", bobshop: "Bobshop", gumtree: "Gumtree",
 };
 
 export type OrderCharges = {

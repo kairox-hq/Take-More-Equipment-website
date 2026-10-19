@@ -38,7 +38,7 @@ const humanise = (message: string): string => {
   if (message.includes("orders_paid_is_complete"))
     return "This order still needs a customer and a price before it can be paid.";
   if (message.includes("orders_delivery_is_complete"))
-    return "Delivery needs an address and a distance.";
+    return "Delivery needs an address and either a distance or a manual charge.";
   if (message.includes("orders_draft_carries_no_payment"))
     return "An open order cannot already have a payment on it.";
   if (message.includes("orders_hire_is_complete"))
@@ -320,27 +320,49 @@ export async function setDelivery(
     address?: string | null;
     km?: number | null;
     source?: "google" | "manual" | null;
+    mode: "distance" | "manual";
+    manualCents?: number | null;
   }
 ): Promise<ActionResult> {
   await requireStaff();
   const client = await supabase();
 
-  // The fee is not sent. app.orders_before_write() recomputes it from the
-  // distance on every write, which is what stops a corrected kilometre leaving
-  // yesterday's price behind it.
-  const { error } = await client
+  if (input.mode !== "distance" && input.mode !== "manual") return { ok: false, error: "Choose how to price delivery." };
+  if (input.delivery && input.mode === "manual" && (!Number.isSafeInteger(input.manualCents) || input.manualCents! < 0)) {
+    return { ok: false, error: "Enter a delivery amount of R0 or more." };
+  }
+  const { data, error } = await client
     .from("orders")
     .update({
       delivery: input.delivery,
+      delivery_fee_mode: input.mode,
+      ...(input.mode === "manual" ? { delivery_fee_cents: input.delivery ? input.manualCents! : 0 } : {}),
       delivery_address: input.delivery ? (input.address?.trim() || null) : null,
       delivery_km: input.delivery ? (input.km ?? null) : null,
       delivery_km_source: input.delivery ? (input.source ?? "manual") : null,
     })
-    .eq("id", orderId);
+    .eq("id", orderId).eq("status", "draft").select("id").maybeSingle();
 
   if (error) return { ok: false, error: humanise(error.message) };
 
+  if (!data) return { ok: false, error: "This order can no longer be edited. Refresh it before saving." };
   revalidatePath(`/orders/${orderId}`);
+  return { ok: true };
+}
+
+export async function setSalesChannel(orderId: string, channel: string, reference: string): Promise<ActionResult> {
+  await requireStaff();
+  if (!["warehouse", "bobshop", "gumtree"].includes(channel) || reference.trim().length > 100) {
+    return { ok: false, error: "Choose a sales channel and keep its reference under 100 characters." };
+  }
+  const client = await supabase();
+  const { data, error } = await client.from("orders").update({ sales_channel: channel,
+    sales_channel_reference: channel === "warehouse" ? null : reference.trim() || null })
+    .eq("id", orderId).eq("status", "draft").select("id").maybeSingle();
+  if (error) return { ok: false, error: humanise(error.message) };
+  if (!data) return { ok: false, error: "This order can no longer be edited. Refresh it before saving." };
+  revalidatePath(`/orders/${orderId}`);
+  revalidatePath("/orders");
   return { ok: true };
 }
 

@@ -1166,6 +1166,120 @@ r=await one(unitUpgrade,`select count(*) n from public.item_units where item_id=
 check('an existing zero count does not acquire invented available stock',num(r.n)===0);
 await unitUpgrade.close();
 
+console.log('\nCATALOGUE, REQUEST MATCHING AND CHECKOUT');
+check('the active catalogue has 16 categories and 80 subcategories',
+  num((await one(db,'select count(*) n from public.categories where active')).n)===16 &&
+  num((await one(db,'select count(*) n from public.subcategories where active')).n)===80);
+const deskCategory=(await one(db,"select id from public.categories where slug='tables-desks'")).id;
+const deskSub=(await one(db,"select id from public.subcategories where slug='tables-desks'")).id;
+const electronicsCategory=(await one(db,"select id from public.categories where slug='appliances-electronics'")).id;
+const computerSub=(await one(db,"select id from public.subcategories where slug='electronics-computers'")).id;
+const woodTag=(await one(db,"select id from public.tags where slug='wood'")).id;
+const desk=await make('Wooden office desk',80_000,0,0);
+const computer=await make('Desktop computer for an office desk',50_000,0,0);
+await db.exec(`update public.items set category_id='${deskCategory}',subcategory_id='${deskSub}' where id='${desk.id}';
+ update public.items set category_id='${electronicsCategory}',subcategory_id='${computerSub}' where id='${computer.id}';
+ insert into public.item_tags(item_id,tag_id) values('${desk.id}','${woodTag}'),('${computer.id}','${woodTag}')`);
+const requestLead=(await one(db,"insert into public.leads(full_name,email,source,email_consent_at) values('Request example','request@example.test','walk_in',now()) returning id")).id;
+const want=(await one(db,`insert into public.lead_interests(lead_id,category_id,subcategory_id,description,budget_max_cents,min_grade)
+ values('${requestLead}','${deskCategory}','${deskSub}','Wooden desk',90000,'B') returning id`)).id;
+const canMatch=async item => (await one(db,`select app.request_matches_item(w,i) allowed from public.lead_interests w,public.items i where w.id='${want}' and i.id='${item.id}'`)).allowed;
+check('a desk request accepts a desk meeting its requirements',await canMatch(desk));
+check('a desk request rejects a computer sharing its words and material tag',!await canMatch(computer));
+let matched=await all(db,`select item_id from public.stock_matching_interest('${want}')`);
+check('the customer panel includes the desk and excludes the computer',matched.some(x=>x.item_id===desk.id) && !matched.some(x=>x.item_id===computer.id));
+let interested=await all(db,`select lead_id from public.leads_wanting_item('${computer.id}')`);
+check('the item panel also excludes the desk customer from computer matches',!interested.some(x=>x.lead_id===requestLead));
+await db.exec(`select public.match_item_to_leads('${computer.id}')`);
+check('the unattended matcher cannot queue a computer for a desk request',num((await one(db,`select count(*) n from public.outreach_messages where lead_id='${requestLead}' and item_id='${computer.id}' and state='queued'`)).n)===0);
+await db.exec(`update public.lead_interests set category_id=null,subcategory_id=null,description='desk for my computer' where id='${want}'`);
+check('an unstructured request for a computer desk still rejects computers',!await canMatch(computer) && await canMatch(desk));
+await db.exec(`update public.lead_interests set description='wooden desk',category_id='${deskCategory}',subcategory_id='${deskSub}',budget_max_cents=79000 where id='${want}'`);
+check('the maximum budget is respected even just below the price',!await canMatch(desk));
+check('the item panel respects the same budget limit',(await all(db,`select lead_id from public.leads_wanting_item('${desk.id}')`)).every(x=>x.lead_id!==requestLead));
+await db.exec(`update public.lead_interests set budget_max_cents=90000,min_grade='A' where id='${want}'`);
+check('the minimum condition is enforced',!await canMatch(desk));
+await db.exec(`update public.lead_interests set min_grade='B' where id='${want}'; insert into public.lead_interest_tags(interest_id,tag_id) select '${want}',id from public.tags where slug='adjustable'`);
+check('a missing must-have tag prevents a match',!await canMatch(desk));
+await db.exec(`insert into public.item_tags(item_id,tag_id) select '${desk.id}',id from public.tags where slug='adjustable'`);
+check('adding the required feature makes the right type eligible',await canMatch(desk));
+await db.exec(`update public.lead_interests set description='plastic desk' where id='${want}'`);
+check('explicit material requirements cannot be replaced by unrelated words',!await canMatch(desk));
+await db.exec(`update public.lead_interests set description='desk without plastic' where id='${want}'`);
+check('negative material requirements remain usable',await canMatch(desk));
+check('a subcategory cannot be saved under an unrelated category',await refuses(db,`update public.items set category_id='${electronicsCategory}' where id='${desk.id}'`));
+let custom=(await one(db,`select (public.add_catalogue_tag('Cable tray','${deskCategory}')).*`));
+check('staff can add a missing tag scoped to the selected category',custom.name==='Cable tray' && custom.category_ids.includes(deskCategory));
+custom=(await one(db,`select (public.add_catalogue_tag('Cable tray','${electronicsCategory}')).*`));
+check('reusing a tag preserves its identity and adds the appropriate category',custom.category_ids.includes(deskCategory) && custom.category_ids.includes(electronicsCategory));
+check('anonymous users cannot add catalogue tags',!(await one(db,"select has_function_privilege('anon','public.add_catalogue_tag(text,uuid)','execute') allowed")).allowed);
+
+await db.exec(`delete from public.lead_interest_tags where interest_id='${want}'; update public.lead_interests set description='desk',subcategory_id=null where id='${want}'`);
+await db.exec(`select public.match_item_to_leads('${desk.id}')`);
+check('a clear item type in a broad-category request queues the right newly loaded stock',num((await one(db,`select count(*) n from public.outreach_messages where interest_id='${want}' and item_id='${desk.id}' and state='queued'`)).n)===1);
+
+const manual=await newAgreement('Manual delivery cash example',100_000,'immediate');
+await db.exec(`update public.orders set delivery=true,delivery_address='1 Test Road',delivery_km=100,delivery_fee_mode='distance',sales_channel='bobshop',sales_channel_reference='PLATFORM-TEST' where id='${manual.id}'`);
+await db.exec(`update public.orders set delivery_fee_mode='manual',delivery_fee_cents=65000 where id='${manual.id}'`);
+let manualOrder=await one(db,`select * from public.orders where id='${manual.id}'`);
+check('R650 replaces the calculator fee and clears the distance',num(manualOrder.delivery_fee_cents)===65_000 && manualOrder.delivery_km===null);
+await db.exec(`update public.orders set notes='Retain the manual charge' where id='${manual.id}'`);
+check('unrelated saves preserve the manual delivery charge',num((await one(db,`select delivery_fee_cents f from public.orders where id='${manual.id}'`)).f)===65_000);
+check('negative manual delivery charges are refused',await refuses(db,`update public.orders set delivery_fee_cents=-1 where id='${manual.id}'`));
+await db.exec(`select public.confirm_order_paid('${manual.id}',100000,'cash','CASH-TEST')`);
+manualOrder=await one(db,`select * from public.orders where id='${manual.id}'`);
+check('a normal sale can be paid in cash with exactly one delivery charge',manualOrder.status==='paid' && manualOrder.payment_method==='cash' && num(manualOrder.charged_total_cents)===165_000);
+check('sales channel and platform reference survive payment independently',manualOrder.sales_channel==='bobshop' && manualOrder.sales_channel_reference==='PLATFORM-TEST' && manualOrder.payment_reference==='CASH-TEST');
+await db.exec(`select public.issue_invoice('${manual.id}','invoice','${issuer()}'::jsonb)`);
+let manualDoc=await latestDocument(manual.id);
+check('the invoice contains the manual fee and reconciles the cash receipt',manualDoc.d.delivery.fee_cents===65_000 && manualDoc.d.total_cents===165_000 && manualDoc.d.received_cents===165_000 && manualDoc.d.balance_cents===0 && checkInvoiceTotals(manualDoc.d)===null);
+const partialManual=await newAgreement('Manual charge plan example',100_000,'layby');
+await db.exec(`update public.orders set delivery=true,delivery_address='1 Test Road',delivery_fee_mode='manual',delivery_fee_cents=65000 where id='${partialManual.id}';
+ select public.save_sale_plan('${partialManual.id}','layby',100000,'${dateSA}',2,15,10000,null);
+ select public.issue_invoice('${partialManual.id}','proforma','${issuer()}'::jsonb)`);
+await receipt(partialManual.id,10_000,false,'cash');
+let manualBalance=await balanceFor(partialManual.id);
+manualDoc=await latestDocument(partialManual.id);
+check('partial Cash payments reduce the balance including manual delivery',manualBalance.received===10_000 && manualBalance.balance===155_000 && manualDoc.d.received_cents===10_000 && manualDoc.d.balance_cents===155_000);
+await db.exec(`update public.orders set delivery_fee_mode='distance',delivery_km=10 where id='${partialManual.id}'`);
+manualBalance=await balanceFor(partialManual.id);
+check('switching back to the calculator replaces the manual fee',num(manualBalance.order.delivery_fee_cents)===25_000 && manualBalance.balance===115_000);
+await db.exec(`update public.orders set delivery=false where id='${partialManual.id}'`);
+check('switching to collection removes the delivery charge',num((await one(db,`select delivery_fee_cents f from public.orders where id='${partialManual.id}'`)).f)===0);
+check('unsupported sales channels are refused',await refuses(db,`update public.orders set sales_channel='unknown' where id='${partialManual.id}'`));
+await db.exec(`update public.orders set sales_channel='gumtree',sales_channel_reference='GT-TEST' where id='${partialManual.id}'; update public.orders set sales_channel='warehouse' where id='${partialManual.id}'`);
+check('switching to Warehouse clears an obsolete platform reference',(await one(db,`select sales_channel_reference r from public.orders where id='${partialManual.id}'`)).r===null);
+
+await signIn(db,'staff');
+await db.exec('set role authenticated');
+await db.exec(`update public.orders set sales_channel='gumtree',sales_channel_reference='STAFF-TEST',delivery=true,delivery_fee_mode='manual',delivery_fee_cents=65000,delivery_address='1 Test Road' where id='${partialManual.id}'`);
+const staffCheckout=await one(db,`select sales_channel,sales_channel_reference,delivery_fee_cents from public.orders where id='${partialManual.id}'`);
+check('ordinary approved staff can save channel, reference and manual delivery through column grants',staffCheckout.sales_channel==='gumtree' && staffCheckout.sales_channel_reference==='STAFF-TEST' && num(staffCheckout.delivery_fee_cents)===65000);
+await db.exec('reset role');
+
+console.log('\nUPGRADING THE EXISTING CATALOGUE');
+let legacyCatalogue;
+const catalogueUpgrade=await build({before:'20261019103358_catalogue_groups_and_searchable_tags.sql',seed:async oldDb=>{
+  await signIn(oldDb);
+  const prep=await one(oldDb,"select c.id category,s.id subcategory from public.categories c join public.subcategories s on s.category_id=c.id where s.slug='preparation-slicers'");
+  const machine=await one(oldDb,`insert into public.items(title,category_id,subcategory_id,description,condition_grade,list_price_cents,stock_quantity,status)
+    values('Food wrapping machine','${prep.category}','${prep.subcategory}','Legacy item for catalogue migration testing.','B',120000,3,'listed') returning id,sku`);
+  const buyer=(await one(oldDb,"insert into public.leads(full_name,email) values('Migration example','migration@example.test') returning id")).id;
+  const interest=(await one(oldDb,`insert into public.lead_interests(lead_id,category_id,subcategory_id,description) values('${buyer}','${prep.category}','${prep.subcategory}','Food wrapping machine') returning id`)).id;
+  const sale=await one(oldDb,`insert into public.orders(lead_id) values('${buyer}') returning id`);
+  await oldDb.exec(`select public.add_order_line('${sale.id}',null,'${machine.id}',1); select public.choose_purchase_option('${sale.id}','layby');
+    select public.save_sale_plan('${sale.id}','layby',120000,'${dateSA}',2,15,10000,null);
+    select public.record_order_receipt('${sale.id}',10000,'bank_transfer','OLD-TEST','${dateSA}',gen_random_uuid(),false)`);
+  legacyCatalogue={machine,interest,sale};
+}});
+let upgradedCatalogue=await one(catalogueUpgrade,`select c.slug category,s.slug subcategory,i.available_quantity from public.items i join public.categories c on c.id=i.category_id join public.subcategories s on s.id=i.subcategory_id where i.id='${legacyCatalogue.machine.id}'`);
+check('existing wrapping machines move to Preparation & Packaging / Wrapping & Sealing Machines',upgradedCatalogue.category==='preparation' && upgradedCatalogue.subcategory==='preparation-wrapping');
+check('an unambiguous legacy request follows the same corrected item type',(await one(catalogueUpgrade,`select s.slug from public.lead_interests w join public.subcategories s on s.id=w.subcategory_id where w.id='${legacyCatalogue.interest}'`)).slug==='preparation-wrapping');
+check('catalogue changes preserve held physical units and free quantity',upgradedCatalogue.available_quantity===2 && num((await one(catalogueUpgrade,`select count(*) n from public.order_lines where order_id='${legacyCatalogue.sale.id}'`)).n)===1);
+check('historical sales channels remain unrecorded instead of being guessed',(await one(catalogueUpgrade,`select sales_channel from public.orders where id='${legacyCatalogue.sale.id}'`)).sales_channel===null);
+check('catalogue migration preserves actual receipts and agreed totals',num((await one(catalogueUpgrade,`select sum(amount_cents) n from public.order_receipts where order_id='${legacyCatalogue.sale.id}'`)).n)===10000 && num((await one(catalogueUpgrade,`select charged_total_cents n from public.orders where id='${legacyCatalogue.sale.id}'`)).n)===120000);
+await catalogueUpgrade.close();
+
 console.log(`\n${passed} passed, ${failures.length} failed`);
 if (failures.length) {
   console.log("\nFailures:");

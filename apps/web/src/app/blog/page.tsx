@@ -7,7 +7,7 @@ import { formatDate, posts } from "@/data/posts";
 
 export const metadata: Metadata = {
   alternates: { canonical: "/blog" },
-  title: "Journal — Take More",
+  title: "Journal",
   description:
     "Buying guides and notes from the workshop: what equipment should actually cost, what to check before you pay, and how we describe condition.",
 };

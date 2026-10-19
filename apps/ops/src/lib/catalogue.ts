@@ -26,6 +26,8 @@ export type CategoryOption = {
   division: { id: string; name: string; slug: string; position: number } | null;
 };
 
+export type TagOption = { id: string; name: string; slug?: string; category_ids: string[] };
+
 /**
  * Categories under the heading of the line of business they belong to.
  *

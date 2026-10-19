@@ -53,10 +53,10 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { slug } = await params;
   const item = await getBySlug(slug);
-  if (!item) return { title: "Not found — Take More" };
+  if (!item) return { title: "Not found" };
 
   return {
-    title: `${named(item)} — ${priceLabel(item.price)} | Take More`,
+    title: `${named(item)} — ${priceLabel(item.price)}`,
     description: item.description.slice(0, 155),
     alternates: { canonical: `/stock/${item.slug}` },
     openGraph: {

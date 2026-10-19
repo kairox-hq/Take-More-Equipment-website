@@ -290,7 +290,7 @@ export default function PaymentPanel({
 
         {!paid && !cancelled && (
           <>
-            <Field label="How did they pay?">
+            <Field as="div" label="How did they pay?">
               <div className="flex flex-wrap gap-2">
                 {PAYMENT_METHODS.filter(m => order.purchase_option === "payjustnow" ? m === "payjustnow" : m !== "payjustnow").map((m) => (
                   <button

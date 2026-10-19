@@ -27,7 +27,7 @@ import {
   RandInput,
   Select,
   Textarea,
-  ChipGroup,
+  SearchSelect,
   PUBLIC_FIELD_HALO,
 } from "@takemore/ui";
 import { StatusPill, PublishPill } from "@takemore/ui";
@@ -36,6 +36,8 @@ import MediaManager from "./MediaManager";
 import CostsPanel from "./CostsPanel";
 import DeleteItem from "./DeleteItem";
 import ItemCode from "@/components/ItemCode";
+import TagPicker from "@/components/TagPicker";
+import type { TagOption } from "@/lib/catalogue";
 
 /**
  * The item editor.
@@ -70,7 +72,7 @@ export default function ItemEditor({
   divisions: { id: string; name: string; slug: string }[];
   categories: { id: string; name: string; slug: string; division_id: string }[];
   subcategories: { id: string; name: string; slug: string; category_id: string }[];
-  tags: { id: string; name: string; slug: string }[];
+  tags: TagOption[];
   costs: any[];
   economics: any;
   activity: any[];
@@ -468,6 +470,7 @@ export default function ItemEditor({
           <Field label="Category group" required hint="Organises categories. Website collections are selected above.">
             <Select
               value={form.division_id}
+              disabled={saveState === "saving"}
               onChange={(e) => {
                 const division_id = e.target.value;
                 setForm((f) => ({
@@ -498,47 +501,29 @@ export default function ItemEditor({
               required
               hint={form.division_id ? undefined : "pick a line first"}
             >
-              <Select
-                value={form.category_id}
-                disabled={!form.division_id}
-                onChange={(e) => {
-                  const category_id = e.target.value;
-                  setForm((f) => ({ ...f, category_id, subcategory_id: "" }));
-                  // Both columns in one patch. Clearing the subcategory is not
-                  // tidiness — the composite foreign key refuses a subcategory
-                  // belonging to the category we just moved away from, so this
-                  // is what makes the write legal at all.
-                  save({ category_id: category_id || null, subcategory_id: null });
-                }}
-              >
-                <option value="">Choose…</option>
-                {categoryOptions.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </Select>
+              <SearchSelect label="Category" value={form.category_id} disabled={!form.division_id || saveState === "saving"}
+                options={categoryOptions.map(c => ({ value: c.id, label: c.name }))}
+                onChange={async category_id => {
+                  const previous = { category_id: form.category_id, subcategory_id: form.subcategory_id };
+                  const subcategory_id = subcategories.some(s => s.id === form.subcategory_id && s.category_id === category_id) ? form.subcategory_id : "";
+                  setForm(f => ({ ...f, category_id, subcategory_id }));
+                  const result = await save({ category_id: category_id || null, subcategory_id: subcategory_id || null });
+                  if (!result.ok) setForm(f => ({ ...f, ...previous }));
+                }} />
             </Field>
 
             <Field
               label="Subcategory"
               hint={form.category_id ? undefined : "pick a category first"}
             >
-              <Select
-                value={form.subcategory_id}
-                disabled={!form.category_id}
-                onChange={(e) => {
-                  setForm((f) => ({ ...f, subcategory_id: e.target.value }));
-                  save({ subcategory_id: e.target.value || null });
-                }}
-              >
-                <option value="">Choose…</option>
-                {subcategoryOptions.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </Select>
+              <SearchSelect label="Subcategory" value={form.subcategory_id} disabled={!form.category_id || saveState === "saving"}
+                options={subcategoryOptions.map(s => ({ value: s.id, label: s.name }))}
+                onChange={async subcategory_id => {
+                  const previous = form.subcategory_id;
+                  setForm(f => ({ ...f, subcategory_id }));
+                  const result = await save({ subcategory_id: subcategory_id || null });
+                  if (!result.ok) setForm(f => ({ ...f, subcategory_id: previous }));
+                }} />
             </Field>
           </div>
 
@@ -579,13 +564,9 @@ export default function ItemEditor({
             />
           </Field>
 
-          <Field label="Tags" hint="Tap a selected tag to remove it.">
-            <ChipGroup
-              options={tags.map((t) => ({ value: t.id, label: t.name }))}
-              selected={selectedTags}
-              disabled={savingTags}
-              onToggle={onToggleTag}
-            />
+          <Field as="div" label="Tags" hint="Tap a selected tag to remove it.">
+            <TagPicker tags={tags} selected={selectedTags} categoryId={form.category_id}
+              onToggle={onToggleTag} disabled={savingTags} />
           </Field>
         </div>
       </Panel>

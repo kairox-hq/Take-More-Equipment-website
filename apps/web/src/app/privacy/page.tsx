@@ -34,7 +34,7 @@ const sentenceList = (items: string[]): string =>
 
 export const metadata: Metadata = {
   alternates: { canonical: "/privacy" },
-  title: "Privacy — Take More",
+  title: "Privacy",
   description:
     "What Take More Catering Equipment collects when you enquire, why we keep it, who sees it, and how to have it deleted.",
 };

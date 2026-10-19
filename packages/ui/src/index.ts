@@ -11,3 +11,4 @@ export * from "./tokens.ts";
 export * from "./form.tsx";
 export * from "./status.tsx";
 export { default as Turnstile } from "./turnstile.tsx";
+export * from "./search-select";

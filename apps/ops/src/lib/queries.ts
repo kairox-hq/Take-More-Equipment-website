@@ -178,7 +178,7 @@ export async function getTags() {
   const client = await supabase();
   const { data } = await client
     .from("tags")
-    .select("id, name, slug")
+    .select("id, name, slug, category_ids")
     .eq("active", true)
     .order("position");
   return data ?? [];

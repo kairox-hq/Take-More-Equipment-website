@@ -2,7 +2,7 @@ import BrowseMore from "@/components/BrowseMore";
 import type { Metadata } from "next";
 import Link from "next/link";
 import PageShell from "@/components/PageShell";
-export const metadata: Metadata = { title: "Ways to Pay — Take More", description: "Explore payment options for your in-store purchase.", alternates: { canonical: "/payment-options" } };
+export const metadata: Metadata = { title: "Ways to Pay", description: "Explore payment options for your in-store purchase.", alternates: { canonical: "/payment-options" } };
 export default function PaymentOptions() {
   return <PageShell browse={<BrowseMore />} eyebrow="Ways to Pay" title={<>Found something you love?</>} intro="Visit the warehouse and choose the payment option that suits your purchase. Our team will confirm the details with you." crumbs={[{label:"Home",href:"/"},{label:"Ways to Pay"}]}>
     <div className="grid md:grid-cols-2 gap-6 pb-10">{[

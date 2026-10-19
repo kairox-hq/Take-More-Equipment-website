@@ -159,7 +159,7 @@ export const FREQUENCY_CAP_DAYS = 7;
  */
 export const OUTREACH_WEEKLY_CEILING = 3;
 /** How far over a stated budget a machine may be and still be worth mentioning. */
-export const BUDGET_GRACE = 0.1;
+export const BUDGET_GRACE = 0;
 
 export type ConsentState = {
   emailConsentAt: string | null;

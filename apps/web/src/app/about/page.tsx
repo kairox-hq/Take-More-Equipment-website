@@ -11,7 +11,7 @@ import { site, whatsappLink } from "@/data/site";
 
 export const metadata: Metadata = {
   alternates: { canonical: "/about" },
-  title: "About Us — Take More Catering Equipment, Cape Town",
+  title: "About Us",
   description: "Second-hand catering equipment, furniture and home finds in Montague Gardens, Cape Town.",
 };
 

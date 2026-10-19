@@ -15,7 +15,7 @@ import { join } from "node:path";
  * not found the image falls back to type alone rather than failing the route.
  */
 
-export const alt = "Take More — Refurbished Catering Equipment, Cape Town";
+export const alt = "Take More — Second-hand Catering Equipment, Cape Town";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 

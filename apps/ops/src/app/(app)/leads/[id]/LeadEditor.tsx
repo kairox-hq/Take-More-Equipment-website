@@ -1,5 +1,8 @@
 "use client";
 
+import TagPicker from "@/components/TagPicker";
+import type { TagOption } from "@/lib/catalogue";
+
 import { gradeLabel } from "@takemore/core";
 
 import { useCallback, useState } from "react";
@@ -7,7 +10,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Button,
-  ChipGroup,
+  SearchSelect,
   Field,
   Input,
   Panel,
@@ -31,7 +34,7 @@ import {
   type AppRole,
 } from "@takemore/core";
 import type { LeadEventRow, LeadInterestRow, LeadRow, MatchingItem } from "@/lib/leads";
-import { byDivision, type CategoryOption } from "@/lib/catalogue";
+import { type CategoryOption } from "@/lib/catalogue";
 import StockForWant from "./StockForWant";
 import {
   addEvent,
@@ -73,7 +76,7 @@ export default function LeadEditor({
   events: LeadEventRow[];
   categories: CategoryOption[];
   subcategories: { id: string; name: string; category_id: string }[];
-  tags: { id: string; name: string }[];
+  tags: TagOption[];
   /** Live stock answering each active want, keyed by interest id. */
   stock: Record<string, MatchingItem[]>;
   role: AppRole;
@@ -426,7 +429,7 @@ function InterestCard({
   interest: LeadInterestRow;
   categories: CategoryOption[];
   subcategories: { id: string; name: string; category_id: string }[];
-  tags: { id: string; name: string }[];
+  tags: TagOption[];
   matches: MatchingItem[];
   canEmail: boolean;
   onResult: (result: ActionResult) => void;
@@ -444,39 +447,18 @@ function InterestCard({
     <div className="bg-background border border-border rounded-xl p-4">
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <Field label="Category">
-          <Select
-            value={interest.category_id ?? ""}
-            onChange={(e) => patch({ category_id: e.target.value || null })}
-          >
-            <option value="">Not sure</option>
-            {byDivision(categories).map((group) => (
-              <optgroup key={group.name} label={group.name}>
-                {group.categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </Select>
+          <SearchSelect label="Category" value={interest.category_id ?? ""} placeholder="Not sure"
+            options={categories.map(c => ({ value: c.id, label: c.name, group: c.division?.name }))}
+            onChange={category_id => patch({ category_id: category_id || null })} />
         </Field>
 
         <Field label="Type" hint={interest.category_id ? undefined : "Pick a category first"}>
-          <Select
-            value={interest.subcategory_id ?? ""}
-            disabled={!interest.category_id}
-            onChange={(e) => patch({ subcategory_id: e.target.value || null })}
-          >
-            <option value="">Any</option>
-            {options.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </Select>
+          <SearchSelect label="Subcategory" value={interest.subcategory_id ?? ""} placeholder="Any"
+            disabled={!interest.category_id} options={options.map(s => ({ value: s.id, label: s.name }))}
+            onChange={subcategory_id => patch({ subcategory_id: subcategory_id || null })} />
         </Field>
 
-        <Field label="Most they will spend" hint="We still tell them about 10% over">
+        <Field label="Most they will spend" hint="Maximum price">
           <RandInput
             valueCents={interest.budget_max_cents}
             onChangeCents={(cents) => patch({ budget_max_cents: cents })}
@@ -518,17 +500,12 @@ function InterestCard({
 
       {tags.length > 0 && (
         <div className="mt-3">
-          <Field label="Must have">
-            <ChipGroup
-              options={tags.map((t) => ({ value: t.id, label: t.name }))}
-              selected={selectedTags}
-              onToggle={(id) => {
-                const next = selectedTags.includes(id)
-                  ? selectedTags.filter((t) => t !== id)
-                  : [...selectedTags, id];
+          <Field as="div" label="Must have">
+            <TagPicker tags={tags} selected={selectedTags} categoryId={interest.category_id ?? ""}
+              onToggle={id => {
+                const next = selectedTags.includes(id) ? selectedTags.filter(t => t !== id) : [...selectedTags, id];
                 setInterestTags(leadId, interest.id, next).then(onResult);
-              }}
-            />
+              }} />
           </Field>
         </div>
       )}

@@ -64,7 +64,7 @@ export function mediaUrl(
   const params = new URLSearchParams({
     width: String(spec.width),
     quality: String(spec.quality),
-    resize: "cover",
+    resize: "contain",
   });
   if ("height" in spec) params.set("height", String(spec.height));
 

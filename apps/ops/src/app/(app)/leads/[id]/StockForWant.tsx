@@ -60,7 +60,7 @@ export default function StockForWant({
             <div className="w-11 h-11 rounded-lg overflow-hidden bg-background border border-border shrink-0">
               {item.image ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={item.image} alt="" className="w-full h-full object-cover" />
+                <img src={item.image} alt="" className="w-full h-full object-contain" />
               ) : (
                 <div className="w-full h-full flex items-center justify-center text-muted">
                   <iconify-icon icon="solar:camera-linear" width="14" height="14" noobserver="" />
