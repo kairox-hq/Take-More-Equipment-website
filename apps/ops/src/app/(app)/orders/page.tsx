@@ -3,6 +3,7 @@ import { isOutOnHire, planBalance, randsExact as rands } from "@takemore/core";
 import NewOrderButton from "@/components/NewOrderButton";
 import { listOrders } from "@/lib/orders";
 import OrdersBrowser from "./OrdersBrowser";
+import Link from "next/link";
 
 export const dynamic = "force-dynamic";
 
@@ -46,10 +47,13 @@ export default async function OrdersPage() {
           </p>
         </div>
 
-        <NewOrderButton className="flex items-center gap-2 bg-accent text-background rounded-xl px-4 py-2.5 text-sm font-medium hover:opacity-90 transition-opacity">
-          <iconify-icon icon="solar:cart-large-2-linear" width="16" height="16" noobserver="" />
-          New order
-        </NewOrderButton>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/quotes" className="rounded-xl border border-border px-4 py-2.5 text-sm hover:border-white/25">Quotes</Link>
+          <NewOrderButton className="flex items-center gap-2 bg-accent text-background rounded-xl px-4 py-2.5 text-sm font-medium hover:opacity-90 transition-opacity">
+            <iconify-icon icon="solar:cart-large-2-linear" width="16" height="16" noobserver="" />
+            New order
+          </NewOrderButton>
+        </div>
       </header>
 
       <OrdersBrowser orders={orders} />

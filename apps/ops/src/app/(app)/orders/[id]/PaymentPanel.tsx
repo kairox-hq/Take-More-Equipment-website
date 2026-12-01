@@ -40,6 +40,7 @@ import type { OrderDetail } from "@/lib/orders";
 export default function PaymentPanel({
   order,
   listTotalCents,
+  unitTotal,
   costTotalCents,
   showCosts,
   canReopen,
@@ -51,6 +52,7 @@ export default function PaymentPanel({
 }: {
   order: OrderDetail;
   listTotalCents: number;
+  unitTotal: number | null;
   costTotalCents: number | null;
   showCosts: boolean;
   canReopen: boolean;
@@ -73,7 +75,8 @@ export default function PaymentPanel({
   beforeConfirm?: () => Promise<void>;
   onDone: (result: { ok: boolean; message?: string }) => void;
 }) {
-  const [cents, setCents] = useState<number | null>(order.sold_total_cents ?? listTotalCents);
+  const [draftCents, setCents] = useState<number | null>(order.sold_total_cents ?? listTotalCents);
+  const cents = unitTotal ?? draftCents;
   /**
    * No default. "Card machine" pre-selected meant a bank transfer recorded as
    * a card payment by anybody who did not look, and the day's reconciliation
@@ -203,7 +206,9 @@ export default function PaymentPanel({
       }
     >
       <div className="space-y-3">
-        {!paid && !cancelled && !hire && (
+        {!paid && !cancelled && !hire && (unitTotal !== null ? (
+          <p className="text-sm">Product total from unit prices · {rands(unitTotal)}</p>
+        ) : (
           <Field label="Price agreed for the machines">
             <RandInput
               valueCents={cents}
@@ -222,7 +227,7 @@ export default function PaymentPanel({
               placeholder="0"
             />
           </Field>
-        )}
+        ))}
 
         {/* The arithmetic. Asking, discount, delivery, and what they hand over. */}
         <dl className="space-y-1.5 text-sm border-t border-white/5 pt-3">

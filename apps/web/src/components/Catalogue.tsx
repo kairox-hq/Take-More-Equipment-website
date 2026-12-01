@@ -34,7 +34,11 @@ export default function Catalogue({
   vocabulary: Vocabulary;
   segment: Segment;
 }) {
-  const [filters, setFilters] = useState<Filters>(emptyFilters);
+  const [selectedFilters, setFilters] = useState<Filters>(emptyFilters);
+  const filters = useMemo(() => ({
+    ...selectedFilters,
+    tags: selectedFilters.tags.filter(tag => vocabulary.tags.includes(tag)),
+  }), [selectedFilters, vocabulary.tags]);
   const [sort, setSort] = useState<SortId>("featured");
   const [filtersOpen, setFiltersOpen] = useState(false);
 

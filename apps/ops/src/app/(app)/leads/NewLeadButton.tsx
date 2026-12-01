@@ -88,6 +88,12 @@ export default function NewLeadButton({
           <Input name="business_name" placeholder="Spur, Claremont" />
         </Field>
 
+        <Field label="VAT number"><Input name="vat_number" maxLength={80} /></Field>
+        <Field label="Business registration number"><Input name="business_registration_number" maxLength={80} /></Field>
+        <div className="sm:col-span-2">
+          <Field label="Billing address"><Textarea name="billing_address" rows={2} /></Field>
+        </div>
+
         <Field label="How did they reach us?">
           <Select name="source" defaultValue="walk_in">
             {CUSTOMER_SOURCES.map((s) => (

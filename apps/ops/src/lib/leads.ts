@@ -47,6 +47,9 @@ export type LeadRow = {
   phone_e164: string | null;
   birthday: string | null;
   business_name: string | null;
+  vat_number: string | null;
+  business_registration_number: string | null;
+  billing_address: string | null;
   source: LeadSource;
   status: LeadStatus;
   notes: string | null;
@@ -80,7 +83,7 @@ const INTEREST_SELECT = `
 `;
 
 const LEAD_SELECT = `
-  id, full_name, email, phone, phone_e164, birthday, business_name,
+  id, full_name, email, phone, phone_e164, birthday, business_name, vat_number, business_registration_number, billing_address,
   source, status, notes,
   email_consent_at, whatsapp_consent_at, consent_source, unsubscribed_at,
   unsubscribe_token, last_contacted_at, created_at,

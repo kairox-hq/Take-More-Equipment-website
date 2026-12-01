@@ -1,8 +1,11 @@
 import "server-only";
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
+import QRCode from "qrcode";
+import { TAKE_MORE_REVIEW_URL } from "./review-qr";
 import {
   INVOICE_HEADINGS,
   PAYMENT_METHOD_LABELS,
+  QUOTE_STOCK_TERMS,
   REFUND_METHOD_LABELS,
   checkInvoiceTotals,
   formatPhone,
@@ -418,6 +421,7 @@ export async function renderInvoicePdf(doc: InvoiceDocument): Promise<Buffer> {
   };
 
   const { issuer, customer, delivery, payment } = doc;
+  const quote = doc.kind === "quote";
   const money = moneyFor(doc);
   const received = doc.received_cents ?? (doc.kind === "invoice" ? doc.total_cents : 0);
   const balance = doc.balance_cents ?? Math.max(0, doc.total_cents - received);
@@ -449,9 +453,8 @@ export async function renderInvoicePdf(doc: InvoiceDocument): Promise<Buffer> {
   const meta: [string, string][] = [
     ["Number", doc.number],
     ["Date", day(doc.issued_at, "Africa/Johannesburg")],
-    [balance === 0 ? "Paid" : "Due", day(doc.due_at, "Africa/Johannesburg")],
-    ["Order", doc.order_code],
   ];
+  if (!quote) meta.push([balance === 0 ? "Paid" : "Due", day(doc.due_at, "Africa/Johannesburg")], ["Order", doc.order_code]);
 
   sheet.box(metaX, sheet.y, metaW, meta.length * 15);
   meta.forEach(([label, value], i) => {
@@ -463,8 +466,13 @@ export async function renderInvoicePdf(doc: InvoiceDocument): Promise<Buffer> {
   });
 
   sheet.y += 66;
-  sheet.text(balance === 0 ? "Fully paid. Thank you." : received > 0 ? "Part payment received. The outstanding balance is shown below." : "This is a request for payment. No payment has been recorded.", MARGIN, sheet.y, { size: 8, color: SOFT });
-  sheet.y += 18;
+  const standfirst = quote ? QUOTE_STOCK_TERMS : balance === 0 ? "Fully paid. Thank you." : received > 0
+    ? "Part payment received. The outstanding balance is shown below." : "This is a request for payment. No payment has been recorded.";
+  for (const line of sheet.wrap(standfirst, WIDTH, 8)) {
+    sheet.text(line, MARGIN, sheet.y, { size: 8, color: SOFT });
+    sheet.y += 12;
+  }
+  sheet.y += 6;
 
   // ── Who, and to whom ────────────────────────────────────────────────────
   const half = (WIDTH - 14) / 2;
@@ -476,13 +484,15 @@ export async function renderInvoicePdf(doc: InvoiceDocument): Promise<Buffer> {
     // business document this company issues.
     ["Registration", issuer.registration_number],
   ]);
-  const toH = panel(sheet, MARGIN + half + 14, sheet.y, half, "BILL TO", [
+  const toH = panel(sheet, MARGIN + half + 14, sheet.y, half, quote ? "PREPARED FOR" : "BILL TO", [
     ["Name", invoiceAddressee(customer)],
     // Only when it says something the line above did not.
     ["Contact", customer.business?.trim() && customer.name?.trim() ? customer.name : null],
     ["Phone", customer.phone ? formatPhone(customer.phone) : null],
     ["Email", customer.email],
     ["Address", customer.address],
+    ["VAT number", customer.vat_number],
+    ["Company reg.", customer.business_registration_number],
   ]);
 
   sheet.y += Math.max(fromH, toH) + 20;
@@ -594,18 +604,20 @@ export async function renderInvoicePdf(doc: InvoiceDocument): Promise<Buffer> {
 
   if (delivery) figure("Delivery", money(delivery.fee_cents));
   if (doc.charges?.installation_cents) figure("Installation", money(doc.charges.installation_cents));
-  figure("Total order amount", money(doc.total_cents));
-  if (doc.deposit_cents) figure("Initial payment received", money(Math.min(doc.deposit_cents, received)));
-  figure("Payments received, less refunds", money(received));
+  if (!quote) {
+    figure("Total order amount", money(doc.total_cents));
+    if (doc.deposit_cents) figure("Initial payment received", money(Math.min(doc.deposit_cents, received)));
+    figure("Payments received, less refunds", money(received));
+  }
 
   sheet.y += 2;
   sheet.fill(totalsX, sheet.y, totalsW, 26, TEAL);
-  sheet.text(balance === 0 ? "FULLY PAID" : "OUTSTANDING BALANCE", totalsX + 10, sheet.y + 9, {
+  sheet.text(quote ? "QUOTED TOTAL" : balance === 0 ? "FULLY PAID" : "OUTSTANDING BALANCE", totalsX + 10, sheet.y + 9, {
     size: 9,
     font: "bold",
     color: WHITE,
   });
-  sheet.text(money(balance), RIGHT - 10, sheet.y + 7.5, {
+  sheet.text(money(quote ? doc.total_cents : balance), RIGHT - 10, sheet.y + 7.5, {
     size: 12,
     font: "bold",
     color: WHITE,
@@ -661,6 +673,22 @@ export async function renderInvoicePdf(doc: InvoiceDocument): Promise<Buffer> {
     }
   }
 
+  const reviewUrl = doc.kind === "invoice" ? TAKE_MORE_REVIEW_URL : null;
+  if (reviewUrl) {
+    const { modules } = QRCode.create(reviewUrl, { errorCorrectionLevel: "M" });
+    const size = 94;
+    const step = size / (modules.size + 8);
+    sheet.y += 12;
+    sheet.ensure(size + 6);
+    sheet.fill(MARGIN, sheet.y, size, size, WHITE);
+    for (let row = 0; row < modules.size; row++) {
+      for (let col = 0; col < modules.size; col++) {
+        if (modules.get(row,col)) sheet.fill(MARGIN + (col + 4) * step, sheet.y + (row + 4) * step, step, step, rgb(0,0,0));
+      }
+    }
+    sheet.text("Review Take More on Google", MARGIN + size + 12, sheet.y + size / 2, { size: 9, font: "bold" });
+  }
+
   /**
    * The footer, on every page.
    *
@@ -669,7 +697,7 @@ export async function renderInvoicePdf(doc: InvoiceDocument): Promise<Buffer> {
    * visible half of the rule INVOICE_HEADINGS and issue_invoice() enforce
    * between them: this system cannot issue a tax invoice.
    */
-  const footer = `${safe(issuer.legal_name)} · Registration ${safe(issuer.registration_number)} · Not a VAT vendor, so no VAT is charged and this is not a tax invoice.`;
+  const footer = `${safe(issuer.legal_name)} · Registration ${safe(issuer.registration_number)} · ${quote ? "No VAT charged." : "Not a VAT vendor, so no VAT is charged and this is not a tax invoice."}`;
   for (const page of pdf.getPages()) {
     page.drawText(footer, {
       x: MARGIN,

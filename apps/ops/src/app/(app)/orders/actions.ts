@@ -5,9 +5,13 @@ import { redirect } from "next/navigation";
 import { supabase, requireStaff } from "@/lib/supabase";
 import { createAdminClient } from "@takemore/db/admin";
 import { revalidateStorefront } from "@/lib/storefront";
-import { CUSTOMER_SOURCES, normalisePhone, type LeadSource, type RefundMethod, type ItemStatus, type OrderKind, type PaymentMethod } from "@takemore/core";
+import { type LeadSource, type RefundMethod, type ItemStatus, type OrderKind, type PaymentMethod } from "@takemore/core";
 import { issuerFromEnv } from "@/lib/invoice";
 import { setStage } from "../items/actions";
+import type { CustomerForm } from "@/lib/customer";
+import { captureCustomer } from "@/lib/customer-record";
+import { cleanCustomerDetails } from "@/lib/customer";
+import { updateLead } from "../leads/actions";
 
 /**
  * Everything an order can be told to do.
@@ -150,8 +154,9 @@ export async function setOrderCustomer(
   await requireStaff();
   const client = await supabase();
 
-  const { error } = await client.from("orders").update({ lead_id: leadId }).eq("id", orderId);
+  const { data, error } = await client.from("orders").update({ lead_id: leadId }).eq("id", orderId).select("id").maybeSingle();
   if (error) return { ok: false, error: humanise(error.message) };
+  if (!data) return { ok: false, error: "This order can no longer change customer." };
 
   revalidatePath(`/orders/${orderId}`);
   return { ok: true };
@@ -168,66 +173,32 @@ export async function setOrderCustomer(
  */
 export async function createOrderCustomer(
   orderId: string,
-  input: { full_name: string; phone: string; email: string; business_name: string; source: LeadSource }
+  input: CustomerForm & { source: LeadSource }
 ): Promise<ActionResult> {
-  const staff = await requireStaff();
+  const customer = await captureCustomer(input);
+  if (!customer.ok) return { ok: false, error: humanise(customer.error) };
   const client = await supabase();
-
-  if (!CUSTOMER_SOURCES.some(source => source === input.source)) return { ok: false, error: "Choose how the customer reached us." };
-  const clean = (value: string) => value.trim() || null;
-  const email = clean(input.email);
-  const phone = clean(input.phone);
-
-  const { data, error } = await client
-    .from("leads")
-    .insert({
-      full_name: clean(input.full_name),
-      email,
-      phone,
-      business_name: clean(input.business_name),
-      source: input.source,
-      created_by: staff.userId,
-    })
-    .select("id")
-    .single();
-
-  let leadId = data?.id ?? null;
-
-  if (error) {
-    const duplicate =
-      error.message.includes("leads_email_key") || error.message.includes("leads_phone_key");
-    if (!duplicate) return { ok: false, error: humanise(error.message) };
-
-    const or = [
-      email ? `email.ilike.${email}` : null,
-      phone ? `phone_e164.eq.${normalisePhone(phone)}` : null,
-    ]
-      .filter(Boolean)
-      .join(",");
-
-    const { data: existing } = await client
-      .from("leads")
-      .select("id")
-      .is("deleted_at", null)
-      .or(or)
-      .limit(1)
-      .maybeSingle();
-
-    if (!existing) return { ok: false, error: humanise(error.message) };
-    leadId = existing.id;
-  }
-
-  if (!leadId) return { ok: false, error: "That customer could not be saved." };
-
-  const attached = await client.from("orders").update({ lead_id: leadId }).eq("id", orderId);
+  const attached = await client.from("orders").update({ lead_id: customer.id }).eq("id", orderId).select("id").maybeSingle();
   if (attached.error) return { ok: false, error: humanise(attached.error.message) };
 
+  if (!attached.data) return { ok: false, error: "This order can no longer change customer." };
   revalidatePath(`/orders/${orderId}`);
   revalidatePath("/leads");
   return {
     ok: true,
-    notice: error ? "We already had this person — the order is on their record." : undefined,
+    notice: customer.existing ? "We already had this person — the order is on their record." : undefined,
   };
+}
+
+export async function editOrderCustomer(orderId: string, leadId: string, input: CustomerForm): Promise<ActionResult> {
+  await requireStaff();
+  const client = await supabase();
+  const { data, error } = await client.from("orders").select("lead_id").eq("id", orderId).maybeSingle();
+  if (error) return { ok: false, error: humanise(error.message) };
+  if (data?.lead_id !== leadId) return { ok: false, error: "The selected customer changed. Refresh the order." };
+  const saved = await updateLead(leadId, cleanCustomerDetails(input));
+  if (saved.ok) revalidatePath(`/orders/${orderId}`);
+  return saved;
 }
 
 // ---------------------------------------------------------------------------
@@ -415,6 +386,28 @@ export async function setOrderNotes(orderId: string, notes: string): Promise<Act
 
   if (error) return { ok: false, error: humanise(error.message) };
   revalidatePath(`/orders/${orderId}`);
+  return { ok: true };
+}
+
+export async function setOrderPrivateNotes(orderId: string, notes: string): Promise<ActionResult> {
+  await requireStaff();
+  if (notes.length > 4000) return { ok: false, error: "Use at most 4,000 characters." };
+  const client = await supabase();
+  const { error } = await client.rpc("set_order_private_notes", { p_order_id: orderId, p_notes: notes });
+  if (error) return { ok: false, error: humanise(error.message) };
+  revalidatePath(`/orders/${orderId}`);
+  return { ok: true };
+}
+
+export async function saveUnitPrice(orderId: string, lineId: string, cents: number | null): Promise<ActionResult> {
+  await requireStaff();
+  if (cents !== null && (!Number.isSafeInteger(cents) || cents < 0 || cents > 9999999999)) {
+    return { ok: false, error: "Enter a valid unit selling price." };
+  }
+  const client = await supabase();
+  const { error } = await client.rpc("set_order_line_price", { p_order_id: orderId, p_line_id: lineId, p_cents: cents });
+  if (error) return { ok: false, error: humanise(error.message) };
+  await revalidateSale(orderId);
   return { ok: true };
 }
 

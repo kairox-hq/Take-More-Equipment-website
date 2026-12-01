@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createBrowserClient } from "@takemore/db";
 import { Panel, Button } from "@takemore/ui";
+import PhotoCrop from "./PhotoCrop";
 import { deleteMedia, recordMedia, reorderMedia } from "../actions";
 import {
   MAX_VIDEO_BYTES,
@@ -131,6 +132,7 @@ export default function MediaManager({
   const fileInput = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState<{ done: number; total: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [crop, setCrop] = useState<{ files: File[]; index: number } | null>(null);
   const [failures, setFailures] = useState<Failure[]>([]);
   /** Set by the Stop button; read at the top of every loop iteration. */
   const cancelled = useRef(false);
@@ -338,6 +340,7 @@ export default function MediaManager({
           variant="secondary"
           onClick={() => fileInput.current?.click()}
           loading={!!uploading}
+          disabled={!!crop}
           className="shrink-0"
         >
           <iconify-icon icon="solar:camera-add-linear" width="16" height="16" noobserver="" />
@@ -353,8 +356,28 @@ export default function MediaManager({
         // choosing an existing shot, which is what a worker usually wants.
         multiple
         hidden
-        onChange={(e) => onFiles(e.target.files)}
+        onChange={(event) => {
+          const files = Array.from(event.target.files ?? []);
+          event.target.value = "";
+          const index = files.findIndex(file => !isVideo(file));
+          if (index < 0) void onFiles(files);
+          else setCrop({ files, index });
+        }}
       />
+
+      {crop && <PhotoCrop key={crop.index} file={crop.files[crop.index]}
+        index={crop.files.slice(0,crop.index + 1).filter(file => !isVideo(file)).length}
+        total={crop.files.filter(file => !isVideo(file)).length}
+        onCancel={() => setCrop(null)}
+        onNext={file => {
+          const files = crop.files.map((original,index) => index === crop.index ? file : original);
+          const next = files.findIndex((candidate,index) => index > crop.index && !isVideo(candidate));
+          if (next >= 0) setCrop({ files, index: next });
+          else {
+            setCrop(null);
+            void onFiles(files);
+          }
+        }} />}
 
       {uploading && (
         <div className="flex items-center justify-between gap-3 mb-3">
@@ -410,7 +433,7 @@ export default function MediaManager({
                 ))}
               </ul>
               <div className="mt-2.5">
-                <Button variant="secondary" onClick={retryFailed} disabled={!!uploading}>
+                <Button variant="secondary" onClick={retryFailed} disabled={!!uploading || !!crop}>
                   Retry these
                 </Button>
               </div>

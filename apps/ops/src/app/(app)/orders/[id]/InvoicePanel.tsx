@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Button, Panel } from "@takemore/ui";
 import { INVOICE_HEADINGS, invoiceFilename, planBalance, randsExact as rands, whatsappDigits } from "@takemore/core";
 import type { OrderDetail, OrderInvoiceRow } from "@/lib/orders";
@@ -82,7 +82,6 @@ export default function InvoicePanel({
   const [file, setFile] = useState<File | null>(null);
   const [touch, setTouch] = useState(false);
   const [hint, setHint] = useState<string | null>(null);
-  const frame = useRef<HTMLIFrameElement | null>(null);
 
   const paid = order.status === "paid";
   const cancelled = order.status === "void";
@@ -178,40 +177,6 @@ export default function InvoicePanel({
     setBusy(false);
     onDone(result.ok ? { ok: true, message: result.notice } : { ok: false, message: result.error });
   };
-
-  /**
-   * Print.
-   *
-   * The PDF is loaded into an off-screen iframe and that iframe is told to
-   * print, so the paper is byte-for-byte the file the customer gets — there is
-   * no second HTML layout that could drift from it.
-   *
-   * Browsers disagree about whether a script may drive their PDF viewer, and
-   * the ones that refuse do so silently. So the fallback is unconditional: if
-   * nothing has happened, the document is also opened in a tab where the
-   * viewer's own print button is one press away.
-   */
-  const print = useCallback(() => {
-    if (!url) return;
-    const node = frame.current;
-    if (!node) {
-      window.open(url, "_blank", "noopener,noreferrer");
-      return;
-    }
-    setHint(null);
-    node.src = url;
-    node.onload = () => {
-      try {
-        node.contentWindow?.focus();
-        node.contentWindow?.print();
-      } catch {
-        window.open(url, "_blank", "noopener,noreferrer");
-      }
-    };
-    // Said before it might be needed rather than after it has failed, because
-    // "nothing happened" is not an event this can detect.
-    setHint("If no print dialog appears, the invoice also opens in a new tab — print it from there.");
-  }, [url]);
 
   /**
    * Straight to that customer's chat, with the words already in the box.
@@ -342,9 +307,8 @@ export default function InvoicePanel({
               <Button variant="primary" disabled={disabled || stale} onClick={send} className="text-xs px-4 py-2">
                 Send on WhatsApp
               </Button>
-              <Button variant="secondary" disabled={disabled || stale} onClick={print} className="text-xs px-4 py-2">
-                Print
-              </Button>
+              {!disabled && !stale && <a href={`/invoices/${current.id}/print`} target="_blank" rel="noopener"
+                className="inline-flex items-center rounded-xl border border-border px-4 py-2 text-xs hover:border-white/25">Print</a>}
               <a
                 href={`${url}?download=1`}
                 download={filename ?? undefined}
@@ -352,7 +316,7 @@ export default function InvoicePanel({
                            text-xs font-light text-white/70 hover:border-white/25 hover:text-white
                            transition-colors"
               >
-                Download
+                Save as PDF
               </a>
               <a
                 href={url ?? "#"}
@@ -489,15 +453,6 @@ export default function InvoicePanel({
           </>
         )}
 
-        {/* Off-screen rather than display:none — a hidden iframe is not laid out
-            and several browsers refuse to print one that never was. */}
-        <iframe
-          ref={frame}
-          title="Invoice, for printing"
-          aria-hidden="true"
-          tabIndex={-1}
-          className="absolute w-px h-px opacity-0 pointer-events-none -z-10"
-        />
       </div>
     </Panel>
   );

@@ -88,6 +88,9 @@ export default function LeadEditor({
     phone: lead.phone ?? "",
     birthday: lead.birthday ?? "",
     business_name: lead.business_name ?? "",
+    vat_number: lead.vat_number ?? "",
+    business_registration_number: lead.business_registration_number ?? "",
+    billing_address: lead.billing_address ?? "",
     notes: lead.notes ?? "",
   });
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
@@ -305,6 +308,16 @@ export default function LeadEditor({
         </div>
       </Panel>
 
+      <Panel title="Billing details">
+        <div className="grid sm:grid-cols-2 gap-3">
+          <Field label="VAT number"><Input {...commit("vat_number")} maxLength={80} /></Field>
+          <Field label="Business registration number"><Input {...commit("business_registration_number")} maxLength={80} /></Field>
+          <div className="sm:col-span-2">
+            <Field label="Billing address"><Textarea {...commit("billing_address")} rows={2} /></Field>
+          </div>
+        </div>
+      </Panel>
+
       {/* ---------------------------------------------------------------- */}
       <Panel
         title="What they are looking for"
@@ -452,11 +465,11 @@ function InterestCard({
             onChange={category_id => patch({ category_id: category_id || null })} />
         </Field>
 
-        <Field label="Type" hint={interest.category_id ? undefined : "Pick a category first"}>
+        {options.length > 0 && <Field label="Type">
           <SearchSelect label="Subcategory" value={interest.subcategory_id ?? ""} placeholder="Any"
             disabled={!interest.category_id} options={options.map(s => ({ value: s.id, label: s.name }))}
             onChange={subcategory_id => patch({ subcategory_id: subcategory_id || null })} />
-        </Field>
+        </Field>}
 
         <Field label="Most they will spend" hint="Maximum price">
           <RandInput

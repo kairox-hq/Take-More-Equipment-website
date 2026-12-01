@@ -2,240 +2,143 @@
 
 import { useCallback, useState } from "react";
 import { createBrowserClient } from "@takemore/db";
-import { Button, Field, Input, Panel } from "@takemore/ui";
+import { Button, Field, Input, Panel, Select, Textarea } from "@takemore/ui";
 import { CUSTOMER_SOURCES, LEAD_SOURCE_LABELS, type LeadSource, formatPhone, normalisePhone } from "@takemore/core";
 import { useLiveSearch } from "@/lib/useLiveSearch";
-import { createOrderCustomer, setOrderCustomer } from "../actions";
+import { customerForm, emptyCustomer, type CustomerForm } from "@/lib/customer";
 import type { OrderDetail } from "@/lib/orders";
 
 type Hit = { id: string; title: string; subtitle: string | null };
+type Result = { ok: true; notice?: string } | { ok: false; error: string };
+type CreateCustomer = CustomerForm & { source: LeadSource };
 
-/**
- * Who is buying.
- *
- * Two ways in, because there are two kinds of customer standing at a counter:
- * one we have met and one we have not. Searching reuses search_everything —
- * already ranked, already matching on the last digits of a phone number, which
- * is how somebody is actually identified when they walk in.
- *
- * Capturing a new one recovers from a duplicate rather than erroring on it: a
- * phone number that already exists means this is a returning customer, and
- * attaching the sale to the person we already have is the right answer.
- */
 export default function CustomerPicker({
-  order,
-  locked,
-  onDone,
+  lead, locked, disabled = false, onAttach, onCreate, onEdit, onDone,
 }: {
-  order: OrderDetail;
+  lead: OrderDetail["lead"];
   locked: boolean;
+  disabled?: boolean;
+  onAttach: (leadId: string | null) => Promise<Result>;
+  onCreate: (input: CreateCustomer) => Promise<Result>;
+  onEdit: (leadId: string, input: CustomerForm) => Promise<Result>;
   onDone: (result: { ok: boolean; message?: string }) => void;
 }) {
   const [query, setQuery] = useState("");
-  const [capturing, setCapturing] = useState(false);
+  const [mode, setMode] = useState<"summary" | "search" | "create" | "edit">("summary");
   const [saving, setSaving] = useState(false);
-  const [form, setForm] = useState({ full_name: "", phone: "", email: "", business_name: "", source: "walk_in" as LeadSource });
-
+  const [form, setForm] = useState(emptyCustomer);
+  const [source, setSource] = useState<LeadSource>("walk_in");
+  const inactive = saving || disabled;
   const fetcher = useCallback(async (term: string): Promise<Hit[]> => {
-    const client = createBrowserClient();
-    const { data } = await client.rpc("search_everything", { p_query: term, p_limit: 8 });
-    return ((data ?? []) as { kind: string; id: string; title: string; subtitle: string | null }[])
-      .filter((row) => row.kind === "lead")
-      .map(({ id, title, subtitle }) => ({ id, title, subtitle }));
+    const { data, error } = await createBrowserClient().rpc("search_everything", { p_query: term, p_limit: 12 });
+    if (error) throw error;
+    return (data ?? []).filter(row => row.kind === "lead");
   }, []);
+  const { hits, loading, tooShort, failed } = useLiveSearch<Hit>(query, fetcher);
 
-  const { hits, loading, tooShort } = useLiveSearch<Hit>(query, fetcher);
-
-  const attach = async (leadId: string | null) => {
+  const save = async (action: () => Promise<Result>) => {
     setSaving(true);
-    const result = await setOrderCustomer(order.id, leadId);
-    setSaving(false);
-    setQuery("");
-    onDone(result.ok ? { ok: true } : { ok: false, message: result.error });
-  };
-
-  const capture = async () => {
-    setSaving(true);
-    const result = await createOrderCustomer(order.id, form);
-    setSaving(false);
-    if (result.ok) {
-      setCapturing(false);
-      setForm({ full_name: "", phone: "", email: "", business_name: "", source: "walk_in" as LeadSource });
-    }
-    onDone(result.ok ? { ok: true, message: result.notice } : { ok: false, message: result.error });
-  };
-
-  // Already chosen. Shown as a fact with a way to change it, rather than as a
-  // search box that has to be re-answered every time the page loads.
-  if (order.lead) {
-    const name =
-      order.lead.full_name?.trim() || order.lead.business_name?.trim() || "Someone";
-    return (
-      <Panel title="2. Customer">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-sm font-medium tracking-tight truncate">{name}</p>
-            <p className="text-[11px] font-light text-muted truncate">
-              {[
-                order.lead.business_name?.trim() && order.lead.business_name !== name
-                  ? order.lead.business_name
-                  : null,
-                order.lead.phone ? formatPhone(order.lead.phone) : null,
-                order.lead.email,
-              ]
-                .filter(Boolean)
-                .join(" · ") || "No contact details"}
-            </p>
-          </div>
-          {!locked && (
-            <Button
-              variant="ghost"
-              loading={saving}
-              // null, not "" — an empty string is not a uuid, and Postgres
-              // would refuse it with a message about syntax rather than
-              // detaching anybody.
-              onClick={() => attach(null)}
-              className="shrink-0"
-            >
-              Change
-            </Button>
-          )}
-        </div>
-      </Panel>
-    );
-  }
-
-  if (locked) {
-    return (
-      <Panel title="2. Customer">
-        <p className="text-sm font-light text-muted">Nobody was recorded on this order.</p>
-      </Panel>
-    );
-  }
-
-  return (
-    <Panel
-      title="2. Customer"
-      subtitle="Search for them, or take their details."
-      actions={
-        <Button variant="ghost" onClick={() => setCapturing((v) => !v)}>
-          {capturing ? "Search instead" : "New customer"}
-        </Button>
+    try {
+      const result = await action();
+      if (result.ok) {
+        setMode("summary");
+        setQuery("");
       }
-    >
-      {capturing ? (
-        <div className="space-y-3">
-          <Field label="Name">
-            <Input
-              value={form.full_name}
-              onChange={(e) => setForm((f) => ({ ...f, full_name: e.target.value }))}
-              placeholder="Who is buying"
-            />
-          </Field>
+      onDone(result.ok ? { ok: true, message: result.notice } : { ok: false, message: result.error });
+    } catch {
+      onDone({ ok: false, message: "Could not confirm the change. Refresh and try again." });
+    } finally {
+      setSaving(false);
+    }
+  };
 
-          <div className="grid sm:grid-cols-2 gap-3">
-            <Field
-              label="Phone"
-              // Advisory, never a blocker — the database's only floor is an
-              // email address or a phone number, and half a number typed while
-              // somebody reads it out is a normal intermediate state.
-              hint={
-                form.phone
-                  ? normalisePhone(form.phone)
-                    ? formatPhone(normalisePhone(form.phone))
-                    : "Not a full number"
-                  : undefined
-              }
-            >
-              <Input
-                value={form.phone}
-                onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
-                placeholder="082 123 4567"
-                inputMode="tel"
-              />
-            </Field>
-
-            <Field label="Email">
-              <Input
-                type="email"
-                value={form.email}
-                onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
-                placeholder="them@example.co.za"
-              />
-            </Field>
-          </div>
-
-          <Field label="Business">
-            <Input
-              value={form.business_name}
-              onChange={(e) => setForm((f) => ({ ...f, business_name: e.target.value }))}
-              placeholder="The restaurant, if there is one"
-            />
-          </Field>
-
-          <Field label="How did they reach us?">
-            <select aria-label="How did they reach us?" value={form.source} onChange={e => setForm(f => ({ ...f, source: e.target.value as LeadSource }))}
-              className="w-full bg-background border border-border rounded-xl p-3 text-sm">
-              {CUSTOMER_SOURCES.map(source => <option key={source} value={source}>{LEAD_SOURCE_LABELS[source]}</option>)}
-            </select>
-          </Field>
-          <Button
-            variant="primary"
-            loading={saving}
-            disabled={!form.phone.trim() && !form.email.trim()}
-            onClick={capture}
-          >
-            Save and attach
+  if (lead && (mode === "summary" || locked)) {
+    const name = lead.full_name?.trim() || lead.business_name?.trim() || "Customer";
+    return <Panel title="2. Customer">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-sm font-medium break-words">{name}</p>
+          <p className="text-xs text-muted break-words">
+            {[lead.business_name !== name ? lead.business_name : null, lead.phone ? formatPhone(lead.phone) : null, lead.email]
+              .filter(Boolean).join(" · ") || "No contact details"}
+          </p>
+        </div>
+        {!locked && <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="secondary" disabled={inactive} onClick={() => { setForm(customerForm(lead)); setMode("edit"); }}>
+            Edit details
           </Button>
-        </div>
-      ) : (
-        <div className="space-y-3">
-          <div className="relative">
-            <iconify-icon
-              icon="solar:magnifer-linear"
-              width="16"
-              height="16"
-              noobserver=""
-              className="absolute left-3 top-1/2 -translate-y-1/2 text-muted"
-            />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Name, business, or the last digits of their number"
-              className="w-full bg-card border border-border rounded-xl pl-9 pr-3 py-2.5 text-sm font-light
-                         text-white/90 placeholder:text-muted/60 hover:border-white/20
-                         focus:border-accent focus:outline-none transition-colors"
-            />
-          </div>
+          <Button type="button" variant="ghost" disabled={inactive} onClick={() => setMode("search")}>Change</Button>
+        </div>}
+      </div>
+    </Panel>;
+  }
 
-          {tooShort ? (
-            <p className="text-[11px] font-light text-muted">Type at least two characters.</p>
-          ) : hits.length === 0 && !loading ? (
-            <p className="text-[11px] font-light text-muted">
-              Nobody matches that. Take their details instead.
-            </p>
-          ) : (
-            <ul className="space-y-1.5">
-              {hits.map((hit) => (
-                <li key={hit.id}>
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={() => attach(hit.id)}
-                    className="w-full text-left bg-background border border-border rounded-xl px-3 py-2.5
-                               hover:border-white/25 transition-colors disabled:opacity-50"
-                  >
-                    <p className="text-sm font-light text-white/90 truncate">{hit.title}</p>
-                    {hit.subtitle && (
-                      <p className="text-[11px] text-muted truncate">{hit.subtitle}</p>
-                    )}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
+  if (locked) return <Panel title="2. Customer"><p className="text-sm text-muted">No customer recorded.</p></Panel>;
+  const editing = mode === "edit" && lead;
+  const editingDetails = Boolean(editing) || mode === "create";
+  const bind = (key: keyof CustomerForm) => ({
+    value: form[key],
+    onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      const value = event.target.value;
+      setForm(previous => ({ ...previous, [key]: value }));
+    },
+    disabled: inactive,
+  });
+
+  return <Panel title="2. Customer"
+    subtitle={editing ? "Changes are saved to this customer's profile." : undefined}
+    actions={<div className="flex flex-wrap gap-1">
+      {!editing && <Button type="button" variant="ghost" disabled={inactive} onClick={() => {
+        if (mode === "create") setMode("search");
+        else { setForm(emptyCustomer); setSource("walk_in"); setMode("create"); }
+      }}>{mode === "create" ? "Search instead" : "New customer"}</Button>}
+      {lead && <Button type="button" variant="ghost" disabled={inactive} onClick={() => { setMode("summary"); setQuery(""); }}>Cancel</Button>}
+    </div>}>
+    {editingDetails ? (
+      <form className="space-y-3" onSubmit={event => {
+        event.preventDefault();
+        if (inactive || (!form.phone.trim() && !form.email.trim())) return;
+        void save(() => editing ? onEdit(editing.id, form) : onCreate({ ...form, source }));
+      }}>
+        <div className="grid sm:grid-cols-2 gap-3">
+          <Field label="Name"><Input {...bind("full_name")} autoFocus /></Field>
+          <Field label="Business"><Input {...bind("business_name")} /></Field>
+          <Field label="Phone" hint={form.phone && !normalisePhone(form.phone) ? "Not a full number" : undefined}>
+            <Input type="tel" {...bind("phone")} />
+          </Field>
+          <Field label="Email"><Input type="email" {...bind("email")} /></Field>
+          <Field label="VAT number"><Input {...bind("vat_number")} maxLength={80} /></Field>
+          <Field label="Business registration number"><Input {...bind("business_registration_number")} maxLength={80} /></Field>
         </div>
-      )}
-    </Panel>
-  );
+        <Field label="Billing address"><Textarea {...bind("billing_address")} rows={2} /></Field>
+        {!editing && <Field label="How did they reach us?">
+          <Select value={source} disabled={inactive} onChange={event => setSource(event.target.value as LeadSource)}>
+            {CUSTOMER_SOURCES.map(value => <option key={value} value={value}>{LEAD_SOURCE_LABELS[value]}</option>)}
+          </Select>
+        </Field>}
+        <Button type="submit" disabled={inactive || (!form.phone.trim() && !form.email.trim())} loading={saving}>
+          {editing ? "Save details" : "Save and attach"}
+        </Button>
+      </form>
+    ) : (
+      <div className="space-y-3">
+        <Field label="Find a customer">
+          <Input value={query} onChange={event => setQuery(event.target.value)} disabled={inactive}
+            placeholder="Name, business, or the last digits of their number" />
+        </Field>
+        {failed ? <p role="alert" className="text-xs text-status-sold">Customer search could not load. Try again.</p>
+          : loading ? <p role="status" className="text-xs text-muted">Searching…</p>
+          : tooShort ? <p className="text-xs text-muted">Type at least two characters.</p>
+          : hits.length === 0 ? <p className="text-xs text-muted">No matching customer.</p>
+          : <ul className="space-y-1.5">{hits.map(hit => <li key={hit.id}>
+            <button type="button" disabled={inactive} onClick={() => void save(() => onAttach(hit.id))}
+              className="w-full text-left bg-background border border-border rounded-xl px-3 py-2.5 hover:border-white/25 disabled:opacity-50">
+              <p className="text-sm text-white/90">{hit.title}</p>
+              {hit.subtitle && <p className="text-xs text-muted">{hit.subtitle}</p>}
+            </button>
+          </li>)}</ul>}
+        {lead && <Button type="button" variant="ghost" disabled={inactive} onClick={() => void save(() => onAttach(null))}>Remove customer</Button>}
+      </div>
+    )}
+  </Panel>;
 }

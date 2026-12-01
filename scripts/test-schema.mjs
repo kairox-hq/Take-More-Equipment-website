@@ -85,7 +85,7 @@ async function build({ before, seed } = {}) {
   return db;
 }
 
-const one = async (db, sql) => (await db.query(sql)).rows[0];
+const one = async (db, sql, params) => (await db.query(sql, params)).rows[0];
 const all = async (db, sql) => (await db.query(sql)).rows;
 const refuses = async (db, sql) => {
   try { await db.exec(sql); return false; } catch { return true; }
@@ -1167,18 +1167,17 @@ check('an existing zero count does not acquire invented available stock',num(r.n
 await unitUpgrade.close();
 
 console.log('\nCATALOGUE, REQUEST MATCHING AND CHECKOUT');
-check('the active catalogue has 16 categories and 80 subcategories',
-  num((await one(db,'select count(*) n from public.categories where active')).n)===16 &&
-  num((await one(db,'select count(*) n from public.subcategories where active')).n)===80);
-const deskCategory=(await one(db,"select id from public.categories where slug='tables-desks'")).id;
-const deskSub=(await one(db,"select id from public.subcategories where slug='tables-desks'")).id;
+check('the active catalogue has 20 categories and 46 subcategories',
+  num((await one(db,'select count(*) n from public.categories where active')).n)===20 &&
+  num((await one(db,'select count(*) n from public.subcategories where active')).n)===46);
+const deskCategory=(await one(db,"select id from public.categories where slug='office-furniture'")).id;
+const deskSub=(await one(db,"select id from public.subcategories where slug='office-desks'")).id;
 const electronicsCategory=(await one(db,"select id from public.categories where slug='appliances-electronics'")).id;
-const computerSub=(await one(db,"select id from public.subcategories where slug='electronics-computers'")).id;
 const woodTag=(await one(db,"select id from public.tags where slug='wood'")).id;
 const desk=await make('Wooden office desk',80_000,0,0);
 const computer=await make('Desktop computer for an office desk',50_000,0,0);
 await db.exec(`update public.items set category_id='${deskCategory}',subcategory_id='${deskSub}' where id='${desk.id}';
- update public.items set category_id='${electronicsCategory}',subcategory_id='${computerSub}' where id='${computer.id}';
+ update public.items set category_id='${electronicsCategory}',subcategory_id=null where id='${computer.id}';
  insert into public.item_tags(item_id,tag_id) values('${desk.id}','${woodTag}'),('${computer.id}','${woodTag}')`);
 const requestLead=(await one(db,"insert into public.leads(full_name,email,source,email_consent_at) values('Request example','request@example.test','walk_in',now()) returning id")).id;
 const want=(await one(db,`insert into public.lead_interests(lead_id,category_id,subcategory_id,description,budget_max_cents,min_grade)
@@ -1210,7 +1209,7 @@ check('negative material requirements remain usable',await canMatch(desk));
 check('a subcategory cannot be saved under an unrelated category',await refuses(db,`update public.items set category_id='${electronicsCategory}' where id='${desk.id}'`));
 let custom=(await one(db,`select (public.add_catalogue_tag('Cable tray','${deskCategory}')).*`));
 check('staff can add a missing tag scoped to the selected category',custom.name==='Cable tray' && custom.category_ids.includes(deskCategory));
-custom=(await one(db,`select (public.add_catalogue_tag('Cable tray','${electronicsCategory}')).*`));
+custom=(await one(db,`select (public.add_catalogue_tag('  CABLE   TRAY  ','${electronicsCategory}')).*`));
 check('reusing a tag preserves its identity and adds the appropriate category',custom.category_ids.includes(deskCategory) && custom.category_ids.includes(electronicsCategory));
 check('anonymous users cannot add catalogue tags',!(await one(db,"select has_function_privilege('anon','public.add_catalogue_tag(text,uuid)','execute') allowed")).allowed);
 
@@ -1273,12 +1272,244 @@ const catalogueUpgrade=await build({before:'20261019103358_catalogue_groups_and_
   legacyCatalogue={machine,interest,sale};
 }});
 let upgradedCatalogue=await one(catalogueUpgrade,`select c.slug category,s.slug subcategory,i.available_quantity from public.items i join public.categories c on c.id=i.category_id join public.subcategories s on s.id=i.subcategory_id where i.id='${legacyCatalogue.machine.id}'`);
-check('existing wrapping machines move to Preparation & Packaging / Wrapping & Sealing Machines',upgradedCatalogue.category==='preparation' && upgradedCatalogue.subcategory==='preparation-wrapping');
+check('existing wrapping machines move to Food Preparation & Packaging / Packaging Equipment',upgradedCatalogue.category==='preparation' && upgradedCatalogue.subcategory==='preparation-wrapping');
 check('an unambiguous legacy request follows the same corrected item type',(await one(catalogueUpgrade,`select s.slug from public.lead_interests w join public.subcategories s on s.id=w.subcategory_id where w.id='${legacyCatalogue.interest}'`)).slug==='preparation-wrapping');
 check('catalogue changes preserve held physical units and free quantity',upgradedCatalogue.available_quantity===2 && num((await one(catalogueUpgrade,`select count(*) n from public.order_lines where order_id='${legacyCatalogue.sale.id}'`)).n)===1);
 check('historical sales channels remain unrecorded instead of being guessed',(await one(catalogueUpgrade,`select sales_channel from public.orders where id='${legacyCatalogue.sale.id}'`)).sales_channel===null);
 check('catalogue migration preserves actual receipts and agreed totals',num((await one(catalogueUpgrade,`select sum(amount_cents) n from public.order_receipts where order_id='${legacyCatalogue.sale.id}'`)).n)===10000 && num((await one(catalogueUpgrade,`select charged_total_cents n from public.orders where id='${legacyCatalogue.sale.id}'`)).n)===120000);
 await catalogueUpgrade.close();
+
+{
+console.log("\nPRIVATE NOTES, UNIT PRICES AND QUOTES");
+await signIn(db);
+const pricedListing = await make('Unit priced fixture', 50_000, 0, 0);
+const customerWithBilling = await one(db, `insert into public.leads(full_name,email,vat_number,business_registration_number,billing_address)
+  values('Billing Fixture','billing-fixture@example.test','VAT-FIXTURE','REG-FIXTURE','Billing address fixture') returning id`);
+await db.exec(`update public.items set stock_quantity=3,private_notes='Item notes fixture' where id='${pricedListing.id}'`);
+const quoteId = (await one(db,"select public.open_quote() id")).id;
+await db.exec(`select public.set_quote_customer('${quoteId}','${customerWithBilling.id}');
+  select public.add_quote_units('${quoteId}',1,'${pricedListing.sku}.2');
+  select public.add_quote_units('${quoteId}',1,'${pricedListing.sku}.3')`);
+const pricedLines = await all(db,`select id,unit_code from public.quote_lines where quote_id='${quoteId}' order by position`);
+await db.exec(`select public.change_quote_line('${quoteId}','${pricedLines[0].id}',20000);
+  select public.change_quote_line('${quoteId}','${pricedLines[1].id}',70000);
+  select public.issue_quote('${quoteId}','${issuer()}'::jsonb)`);
+const quoteDoc = (await one(db,`select document from public.quotes where id='${quoteId}'`)).document;
+const pricedListingCount = async () => (await one(db,`select available_quantity from public.items where id='${pricedListing.id}'`)).available_quantity;
+check('a quote uses exact physical numbers and leaves all stock available',
+  await pricedListingCount()===3 && quoteDoc.lines.map(l=>l.code).join()===`${pricedListing.sku}.2,${pricedListing.sku}.3`);
+check('quote amounts and billing details are frozen at issue',
+  checkInvoiceTotals(quoteDoc)===null && quoteDoc.customer.vat_number==='VAT-FIXTURE' &&
+  quoteDoc.customer.business_registration_number==='REG-FIXTURE' && quoteDoc.customer.address==='Billing address fixture' &&
+  quoteDoc.total_cents===90000 && !quoteDoc.issuer.bank && !JSON.stringify(quoteDoc).includes('Item notes fixture'));
+check('an issued quote cannot be edited',await refuses(db,`select public.change_quote_line('${quoteId}','${pricedLines[0].id}',99)`));
+
+const competing = await one(db,`insert into public.orders(lead_id) values('${testBuyer.id}') returning id`);
+await db.exec(`select public.add_order_line('${competing.id}','${pricedListing.sku}.3')`);
+let orderCount = num((await one(db,"select count(*) n from public.orders")).n);
+check('conversion rolls back the whole order if one quoted unit has been taken',
+  await refuses(db,`select public.convert_quote('${quoteId}')`) && await pricedListingCount()===2 &&
+  num((await one(db,"select count(*) n from public.orders")).n)===orderCount);
+await db.exec(`select public.remove_order_line('${competing.id}','${pricedListing.id}')`);
+const convertedId = (await one(db,`select public.convert_quote('${quoteId}') id`)).id;
+check('quote conversion is idempotent and holds only the quoted units',
+  await pricedListingCount()===1 && (await one(db,`select public.convert_quote('${quoteId}') id`)).id===convertedId);
+const convertedLines = await all(db,`select id,unit_code,list_price_cents,agreed_price_cents from public.order_lines where order_id='${convertedId}' order by position`);
+check('conversion keeps asking prices and applies each quoted selling price',
+  convertedLines.map(l=>l.unit_code).join()===pricedLines.map(l=>l.unit_code).join() &&
+  convertedLines.map(l=>num(l.agreed_price_cents)).join()==='20000,70000' &&
+  convertedLines.every(l=>num(l.list_price_cents)===50000));
+await db.exec(`select public.choose_purchase_option('${convertedId}','immediate');
+  update public.orders set notes='Printed agreement fixture' where id='${convertedId}';
+  select public.set_order_private_notes('${convertedId}','Order notes fixture');
+  select public.issue_invoice('${convertedId}','proforma','${issuer()}'::jsonb)`);
+const priorPriceDoc = await latestDocument(convertedId);
+await db.exec(`select public.set_order_line_price('${convertedId}','${convertedLines[0].id}',25000)`);
+const revisedPriceDoc = await latestDocument(convertedId);
+check('a unit edit revises document lines without rewriting earlier documents',
+  priorPriceDoc.id!==revisedPriceDoc.id && revisedPriceDoc.d.lines.map(l=>l.unit_cents).join()==='25000,70000' &&
+  (await one(db,`select document d from public.order_invoices where id='${priorPriceDoc.id}'`)).d.total_cents===90000 &&
+  revisedPriceDoc.d.total_cents===95000 && checkInvoiceTotals(revisedPriceDoc.d)===null);
+check('invoice notes still print and private notes stay out of documents',
+  revisedPriceDoc.d.note==='Printed agreement fixture' && !JSON.stringify(revisedPriceDoc.d).includes('notes fixture'));
+check('a manual payment amount cannot override the sum of the unit prices',
+  await refuses(db,`select public.confirm_order_paid('${convertedId}',90000,'cash','TEST-WRONG')`));
+await db.exec(`select public.confirm_order_paid('${convertedId}',95000,'cash','TEST-EXACT');
+  select public.set_order_private_notes('${convertedId}','Private after payment')`);
+const paidExactLines = await all(db,`select sold_price_cents from public.order_lines where order_id='${convertedId}' order by position`);
+check('payment records actual unit prices and leaves the public asking price unchanged',
+  paidExactLines.map(l=>num(l.sold_price_cents)).join()==='25000,70000' && await pricedListingCount()===1 &&
+  num((await one(db,`select list_price_cents n from public.public_items where id='${pricedListing.id}'`)).n)===50000);
+check('private notes stay editable after payment and money stays fixed',
+  (await one(db,`select private_notes,status from public.orders where id='${convertedId}'`)).private_notes==='Private after payment' &&
+  await refuses(db,`select public.set_order_line_price('${convertedId}','${convertedLines[0].id}',999)`));
+const paidUnitInvoice = await latestDocument(convertedId);
+await db.exec(`select public.reopen_order('${convertedId}');
+  select public.set_order_line_price('${convertedId}','${convertedLines[0].id}',30000)`);
+const correctedUnitInvoice = await latestDocument(convertedId);
+check('a reopened unit-priced sale can change its total without rewriting the paid invoice',
+  correctedUnitInvoice.d.total_cents===100000 && correctedUnitInvoice.d.received_cents===95000 &&
+  correctedUnitInvoice.d.balance_cents===5000 &&
+  (await one(db,`select document d from public.order_invoices where id='${paidUnitInvoice.id}'`)).d.total_cents===95000);
+await db.exec(`select public.confirm_order_paid('${convertedId}',100000,'cash','TEST-CORRECTION')`);
+const correctedReceipts = await all(db,`select amount_cents from public.order_receipts where order_id='${convertedId}' order by amount_cents`);
+check('confirming the corrected unit prices records only the difference',
+  correctedReceipts.map(r=>num(r.amount_cents)).join()==='5000,95000');
+check('anonymous access cannot read notes, customers, quotes or consignment statements',
+  !(await one(db,`select (has_column_privilege('anon','public.items','private_notes','select')
+    or has_column_privilege('anon','public.leads','vat_number','select')
+    or has_column_privilege('anon','public.orders','private_notes','select')
+    or has_table_privilege('anon','public.quotes','select')
+    or has_table_privilege('anon','public.consignment_unit_accounts','select')
+    or has_function_privilege('anon','public.consignment_statement(uuid)','execute')) allowed`)).allowed);
+await db.exec("set role authenticated");
+await db.exec(`update public.items set private_notes='Updated by staff' where id='${pricedListing.id}'`);
+check('approved staff can edit a product private note through the column grant',
+  (await one(db,`select private_notes from public.items where id='${pricedListing.id}'`)).private_notes==='Updated by staff');
+await db.exec("reset role");
+
+console.log("\nCONSIGNMENT RECEIPTS AND SETTLEMENTS");
+const consigned = await make('Consignment stock fixture',100_000,0,0);
+await db.exec(`update public.items set stock_quantity=3 where id='${consigned.id}'`);
+const consignee = await one(db,"insert into public.consignment_suppliers(name,private_notes,payment_details) values('Consignment fixture','Profile notes fixture','Payment details fixture') returning id");
+const receivedBatch = await one(db,`insert into public.consignment_batches(supplier_id,received_on,supplier_bps,expense_treatment)
+  values('${consignee.id}','${dateSA}',6000,'deduct_before_split') returning id,code,take_more_bps`);
+const laterBatch = await one(db,`insert into public.consignment_batches(supplier_id,received_on,supplier_bps,expense_treatment)
+  values('${consignee.id}','${dateSA}',4500,'payer_absorbs') returning id,code,take_more_bps`);
+const consignedUnits = await all(db,`select id,code from public.item_units where item_id='${consigned.id}' order by unit_number`);
+const [firstUnit,secondUnit,thirdUnit] = consignedUnits;
+await db.exec(`select public.assign_consignment_units('${consigned.id}','${receivedBatch.id}',array['${firstUnit.id}','${secondUnit.id}']::uuid[])`);
+check('batches have distinct numbers and independent supplier and Take More shares',
+  receivedBatch.code!==laterBatch.code && receivedBatch.take_more_bps===4000 && laterBatch.take_more_bps===5500);
+check('a received numbered unit cannot silently change supplier agreement',
+  await refuses(db,`select public.assign_consignment_units('${consigned.id}','${laterBatch.id}',array['${firstUnit.id}']::uuid[])`));
+check('consignment inventory history survives a delete attempt',
+  await refuses(db,`delete from public.items where id='${consigned.id}'`));
+const expenseKey = (await one(db,"select gen_random_uuid() id")).id;
+const expenseEntry = `select public.record_consignment_expense('${expenseKey}','${receivedBatch.id}','repairs','take_more',10000,'${dateSA}','Test repair',array['${firstUnit.id}']::uuid[])`;
+await db.exec(expenseEntry);
+await db.exec(expenseEntry);
+await db.exec(`select public.record_consignment_expense(gen_random_uuid(),'${receivedBatch.id}','cleaning','supplier',101,'${dateSA}','Shared cost fixture',array['${firstUnit.id}','${secondUnit.id}','${secondUnit.id}']::uuid[])`);
+check('a retry and a repeated unit in the allocation do not count charges twice',
+  num((await one(db,`select sum(amount_cents) n from public.consignment_expenses where batch_id='${receivedBatch.id}'`)).n)===10101 &&
+  num((await one(db,`select sum(amount_cents) n from public.consignment_expense_units where batch_id='${receivedBatch.id}'`)).n)===10101);
+check('an owned unit cannot take a consignment expense',
+  await refuses(db,`select public.record_consignment_expense(gen_random_uuid(),'${receivedBatch.id}','repairs','take_more',1000,'${dateSA}',null,array['${thirdUnit.id}']::uuid[])`));
+
+const consignmentSale = await one(db,`insert into public.orders(lead_id) values('${testBuyer.id}') returning id`);
+await db.exec(`select public.add_order_line('${consignmentSale.id}','${firstUnit.code}');
+  select public.choose_purchase_option('${consignmentSale.id}','layby');
+  select public.save_sale_plan('${consignmentSale.id}','layby',100000,'${dateSA}',2,15,10000,null)`);
+await receipt(consignmentSale.id,10000);
+const unitAccount = async () => one(db,`select * from public.consignment_unit_accounts where unit_id='${firstUnit.id}'`);
+check('a lay-by deposit leaves consignment proceeds out of money available for payout',
+  (await unitAccount()).stock_state==='Awaiting payment' && num((await unitAccount()).supplier_earned_cents)===0 &&
+  await refuses(db,`select public.record_consignment_payout(gen_random_uuid(),'${consignee.id}',1,'${dateSA}','eft','TEST')`));
+await receipt(consignmentSale.id,90000);
+const settled = await unitAccount();
+const costForUnit = num(settled.expenses_cents);
+const paidBySupplier = costForUnit-10000;
+const splitGoods = 100000-costForUnit;
+const supplierShare = Math.round(splitGoods*0.6);
+check('settlement deducts allocated costs once, splits net proceeds and records reimbursement separately',
+  settled.stock_state==='Sold' && num(settled.selling_price_cents)===100000 &&
+  num(settled.supplier_share_cents)===supplierShare && num(settled.take_more_share_cents)===splitGoods-supplierShare &&
+  num(settled.supplier_reimbursed_cents)===paidBySupplier && num(settled.supplier_earned_cents)===supplierShare+paidBySupplier);
+const payoutRequest = (await one(db,"select gen_random_uuid() id")).id;
+const payoutEntry = `select public.record_consignment_payout('${payoutRequest}','${consignee.id}',20000,'${dateSA}','eft','TEST-PAYOUT')`;
+await db.exec(payoutEntry);
+await db.exec(payoutEntry);
+check('partial payouts are idempotent and cannot exceed the outstanding balance',
+  num((await one(db,`select sum(amount_cents) n from public.consignment_payouts where supplier_id='${consignee.id}'`)).n)===20000 &&
+  await refuses(db,`select public.record_consignment_payout(gen_random_uuid(),'${consignee.id}',99999,'${dateSA}','eft','TEST-EXCESS')`));
+await db.exec(`select public.void_order('${consignmentSale.id}','Test returned sale')`);
+await receipt(consignmentSale.id,100000,true);
+const statement = (await one(db,`select public.consignment_statement('${consignee.id}') data`)).data;
+check('a cancelled and refunded sale reverses earnings and preserves payout and sale history',
+  statement.units.every(u=>u.supplier_earned_cents===0) && statement.payouts.length===1 &&
+  statement.cancellations.length===1 && statement.cancellations[0].selling_price_cents===100000);
+await db.exec(`select public.return_consignment_unit('${firstUnit.id}')`);
+check('a supplier return removes only that unit and keeps its numbered history',
+  (await unitAccount()).stock_state==='Returned' &&
+  (await one(db,`select available_quantity n from public.items where id='${consigned.id}'`)).n===2);
+}
+
+
+console.log('\nMIGRATING TO THE REVISED CATEGORIES');
+const retainedFixtures = [];
+const migratedInterests = {};
+const revisedCatalogue = await build({before:'20261201082150_revised_catalogue_classification.sql',seed:async oldDb => {
+  await signIn(oldDb);
+  const cases = [
+    ['Office chair','seating','seating-dining-chairs','office-furniture','office-chairs',null],
+    ['Patio table','outdoor-garden','outdoor-furniture','tables-desks','tables-outdoor-patio','outdoor-furniture'],
+    ['Dressing table','beds-bedroom','beds-bedsides','beds-bedroom','beds-dressing-tables','bedside-dressing-tables'],
+    ['Bedside or dressing table','beds-bedroom','beds-bedsides','beds-bedroom',null,'bedside-dressing-tables'],
+    ['Legacy television','appliances-electronics','electronics-tv-audio','appliances-electronics',null,'tvs-audio'],
+    ['Cold room','refrigeration','refrigeration-cold-rooms','refrigeration',null,'cold-room'],
+    ['Sandwich press','cooking','cooking-other','cooking','cooking-grills','sandwich-press'],
+    ['Extractor fan','kitchenware-accessories','kitchenware-extraction','extraction-ventilation',null,'extractor-fans'],
+  ];
+  for (const [title,oldCategory,oldSub,category,subcategory,classification] of cases) {
+    const {rows:[item]} = await oldDb.query(`insert into public.items(title,category_id,subcategory_id,description,condition_grade,
+      stock_quantity,list_price_cents,retail_price_cents,specs,status)
+      select $1,c.id,s.id,'A classified stock migration fixture with enough detail.','B',2,12345,23456,
+        '{"segments":["homestaging","industrial-kitchen"]}','listed'
+      from public.categories c join public.subcategories s on s.category_id=c.id
+      where c.slug=$2 and s.slug=$3 returning id,sku,slug`,[title,oldCategory,oldSub]);
+    const photo = `${item.id}/fixture.webp`;
+    await oldDb.query(`insert into public.item_media(item_id,kind,storage_path,is_placeholder) values($1,'photo',$2,false)`,[item.id,photo]);
+    await oldDb.query("insert into public.item_tags(item_id,tag_id) select $1,id from public.tags where slug='wood'",[item.id]);
+    await oldDb.query("update public.items set published_at=now() where id=$1",[item.id]);
+    const units = (await oldDb.query("select code from public.item_units where item_id=$1 order by unit_number",[item.id])).rows.map(row => row.code);
+    retainedFixtures.push({ ...item, title, category, subcategory, classification, photo, units });
+  }
+  const { id: buyer } = await one(oldDb,"insert into public.leads(full_name,email) values('Legacy category fixture','legacy-category@example.test') returning id");
+  for (const [key, oldSub, description] of [
+    ['headboard', 'beds-headboards', 'Headboard'], ['outdoor', 'outdoor-furniture', 'Outdoor furniture']
+  ]) {
+    const { id } = await one(oldDb,`insert into public.lead_interests(lead_id,category_id,subcategory_id,description)
+      select $1,category_id,id,$2 from public.subcategories where slug=$3 returning id`,[buyer,description,oldSub]);
+    migratedInterests[key] = id;
+  }
+}});
+for (const item of retainedFixtures) {
+  const row = (await revisedCatalogue.query(`select i.*,c.slug category,s.slug subcategory,
+    (select array_agg(u.code order by u.unit_number) from public.item_units u where u.item_id=i.id) units,
+    (select array_agg(t.slug) from public.item_tags it join public.tags t on t.id=it.tag_id where it.item_id=i.id) tags
+    from public.items i join public.categories c on c.id=i.category_id
+    left join public.subcategories s on s.id=i.subcategory_id where i.id=$1`,[item.id])).rows[0];
+  check(`reclassifies ${item.title} using its recorded type and preserves its stock data`,
+    row.category===item.category && row.subcategory===item.subcategory && row.sku===item.sku && row.slug===item.slug &&
+    row.available_quantity===2 && num(row.list_price_cents)===12345 && num(row.retail_price_cents)===23456 &&
+    row.published_at!==null && row.specs.segments.length===2 && row.units.join()===item.units.join() && row.tags.includes('wood') &&
+    (item.classification===null || row.tags.includes(item.classification)) &&
+    (await revisedCatalogue.query("select storage_path from public.item_media where item_id=$1",[item.id])).rows[0].storage_path===item.photo);
+}
+const newStock = {};
+for (const [key, title, subcategory] of [
+  ['headboard', 'Pine headboard', 'beds-frames'],
+  ['base', 'Pine bed base', 'beds-frames'],
+  ['patio', 'Patio table', 'tables-outdoor-patio']
+]) {
+  newStock[key] = (await one(revisedCatalogue,`insert into public.items(title,category_id,subcategory_id,condition_grade,stock_quantity,list_price_cents)
+    select $1,category_id,id,'B',1,20000 from public.subcategories where slug=$2 returning id`,[title,subcategory])).id;
+}
+const legacyMatch = async (interestId, itemId) => (await one(revisedCatalogue,`select app.request_matches_item(w,i) matches
+  from public.lead_interests w,public.items i where w.id=$1 and i.id=$2`,[interestId,itemId])).matches;
+check('a migrated headboard request matches an untagged new headboard and excludes a bed base',
+  await legacyMatch(migratedInterests.headboard,newStock.headboard) && !(await legacyMatch(migratedInterests.headboard,newStock.base)));
+check('a broad outdoor furniture request continues to match the new patio subcategory',
+  await legacyMatch(migratedInterests.outdoor,newStock.patio));
+await revisedCatalogue.exec('set role authenticated');
+await revisedCatalogue.query(`select public.set_lead_interest_tags($1,array(select id from public.tags where slug in ('headboard','wood')))`,
+  [migratedInterests.headboard]);
+await revisedCatalogue.exec('reset role');
+check('editing tags preserves type inference and still requires an explicitly chosen tag',
+  !(await legacyMatch(migratedInterests.headboard,newStock.headboard)));
+await revisedCatalogue.query("insert into public.item_tags(item_id,tag_id) select $1,id from public.tags where slug='wood'",[newStock.headboard]);
+check('the new item matches once it has the explicitly chosen tag',await legacyMatch(migratedInterests.headboard,newStock.headboard));
+await revisedCatalogue.close();
 
 console.log(`\n${passed} passed, ${failures.length} failed`);
 if (failures.length) {

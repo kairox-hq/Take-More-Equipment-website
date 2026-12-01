@@ -9,11 +9,12 @@ import { saveSalePlan, voidOrder } from "../actions";
 import PaymentLedger from "./PaymentLedger";
 
 type Result = { ok: boolean; message?: string };
-export default function SalePlanPanel({ order, listTotal, financeInitialPercent, busy, onDone, onDirty }: {
-  order: OrderDetail; listTotal: number; financeInitialPercent?: number; busy: boolean; onDone: (result: Result) => void; onDirty: (dirty: boolean) => void;
+export default function SalePlanPanel({ order, listTotal, unitTotal, financeInitialPercent, busy, onDone, onDirty }: {
+  order: OrderDetail; listTotal: number; unitTotal: number | null; financeInitialPercent?: number; busy: boolean; onDone: (result: Result) => void; onDirty: (dirty: boolean) => void;
 }) {
   const plan = order.sale_plan ?? "";
-  const [total, setTotal] = useState<number | null>(order.sold_total_cents ?? listTotal);
+  const [draftTotal, setTotal] = useState<number | null>(order.sold_total_cents ?? listTotal);
+  const total = unitTotal ?? draftTotal;
   const previousList = useRef(listTotal);
   useEffect(() => {
     if (listTotal !== previousList.current && total === previousList.current) setTotal(listTotal);
@@ -48,7 +49,9 @@ export default function SalePlanPanel({ order, listTotal, financeInitialPercent,
     <div className="space-y-4">
       {!confirmed && !closed ? <>
         {plan && plan !== 'immediate' && <>
-          <Field label="Agreed product total" required><RandInput valueCents={total} onChangeCents={setTotal} disabled={saving || busy} /></Field>
+          {unitTotal === null
+            ? <Field label="Agreed product total" required><RandInput valueCents={total} onChangeCents={setTotal} disabled={saving || busy} /></Field>
+            : <p className="text-sm">Product total from unit prices · {rands(unitTotal)}</p>}
           <p className="text-xs text-muted">Total including agreed charges: {rands(charged)}. The numbered units above are held for this order. Available stock updates automatically.</p>
           <div className="grid sm:grid-cols-2 gap-3">
             <Field label="Start / deposit date" required><Input type="date" value={start} max={todaySA()} onChange={e => setStart(e.target.value)} disabled={saving || busy} /></Field>

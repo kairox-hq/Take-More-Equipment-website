@@ -37,6 +37,8 @@ import CostsPanel from "./CostsPanel";
 import DeleteItem from "./DeleteItem";
 import ItemCode from "@/components/ItemCode";
 import TagPicker from "@/components/TagPicker";
+import PrivateNotes from "@/components/PrivateNotes";
+import { setItemPrivateNotes } from "../actions";
 import type { TagOption } from "@/lib/catalogue";
 
 /**
@@ -512,11 +514,8 @@ export default function ItemEditor({
                 }} />
             </Field>
 
-            <Field
-              label="Subcategory"
-              hint={form.category_id ? undefined : "pick a category first"}
-            >
-              <SearchSelect label="Subcategory" value={form.subcategory_id} disabled={!form.category_id || saveState === "saving"}
+            {subcategoryOptions.length > 0 && <Field label="Subcategory">
+              <SearchSelect label="Subcategory" value={form.subcategory_id} disabled={saveState === "saving"}
                 options={subcategoryOptions.map(s => ({ value: s.id, label: s.name }))}
                 onChange={async subcategory_id => {
                   const previous = form.subcategory_id;
@@ -524,7 +523,7 @@ export default function ItemEditor({
                   const result = await save({ subcategory_id: subcategory_id || null });
                   if (!result.ok) setForm(f => ({ ...f, subcategory_id: previous }));
                 }} />
-            </Field>
+            </Field>}
           </div>
 
           <Field label="Condition grade" required>
@@ -570,6 +569,8 @@ export default function ItemEditor({
           </Field>
         </div>
       </Panel>
+
+      <PrivateNotes value={item.private_notes ?? null} save={notes => setItemPrivateNotes(item.id, notes)} />
 
       <Panel title="Specification" subtitle="Capacity and power show on every card.">
         <div className="space-y-4">

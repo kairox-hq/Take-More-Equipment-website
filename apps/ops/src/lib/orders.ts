@@ -140,6 +140,7 @@ export type OrderDetail = SaleTerms & OrderCharges & {
    */
   sold_by: string | null;
   notes: string | null;
+  private_notes: string | null;
   voided_at: string | null;
   void_reason: string | null;
   created_at: string;
@@ -149,6 +150,9 @@ export type OrderDetail = SaleTerms & OrderCharges & {
     business_name: string | null;
     email: string | null;
     phone: string | null;
+    vat_number: string | null;
+    business_registration_number: string | null;
+    billing_address: string | null;
   } | null;
 };
 
@@ -159,9 +163,9 @@ export async function getOrder(id: string): Promise<OrderDetail | null> {
        receipts:order_receipts(id,amount_cents,entry_kind,method,reference,received_on,recorded_at),
        lead_id, sold_total_cents, delivery, delivery_address,
        delivery_km, delivery_km_source, delivery_fee_cents, installation_quote_cents, installation_accepted, charged_total_cents,
-       payment_method, payment_reference, paid_at, sold_by, notes, voided_at, void_reason,
+       payment_method, payment_reference, paid_at, sold_by, notes, private_notes, voided_at, void_reason,
        created_at,
-       lead:leads(id, full_name, business_name, email, phone)`;
+       lead:leads(id, full_name, business_name, email, phone, vat_number, business_registration_number, billing_address)`;
   let result = await client.from("orders").select(select).eq("id", id).maybeSingle();
   const chargesReady = !chargeSchemaMissing(result.error);
   if (!chargesReady) result = await client.from("orders").select(withoutCharges(select)).eq("id", id).maybeSingle();
@@ -183,6 +187,7 @@ export type OrderLineRow = {
   list_price_cents: number;
   retail_price_cents: number | null;
   sold_price_cents: number | null;
+  agreed_price_cents: number | null;
   item: {
     id: string;
     sku: string;
@@ -204,7 +209,7 @@ export async function getOrderLines(orderId: string): Promise<OrderLineRow[]> {
   const { data, error } = await client
     .from("order_lines")
     .select(
-      `id, item_id, item_unit_id, unit_code, position, list_price_cents, retail_price_cents, sold_price_cents,
+      `id, item_id, item_unit_id, unit_code, position, list_price_cents, retail_price_cents, sold_price_cents, agreed_price_cents,
          item:items(id, sku, title, brand, status,
                     media:item_media(id, kind, storage_path, external_url, position, alt_text))`
     )

@@ -16,6 +16,9 @@ export { CONDITION_GRADES as GRADES } from "@takemore/core";
 import { CONDITION_GRADES as GRADES } from "@takemore/core";
 export type Grade = (typeof GRADES)[number];
 
+export const hasAvailableStock = (item: Equipment): boolean =>
+  !item.sold && (item.availability ?? "available") === "available" && (item.availableQuantity ?? 1) > 0;
+
 /**
  * Categories and tags are lookup tables in the database now, so these are plain
  * strings rather than the closed unions they were — staff can add a seventh

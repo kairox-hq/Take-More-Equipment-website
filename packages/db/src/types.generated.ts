@@ -134,6 +134,201 @@ export type Database = {
           },
         ]
       }
+      consignment_batches: {
+        Row: {
+          code: string
+          created_at: string
+          expense_treatment: string
+          id: string
+          received_on: string
+          sequence_no: number
+          supplier_bps: number
+          supplier_id: string
+          take_more_bps: number
+        }
+        Insert: {
+          code?: never
+          created_at?: string
+          expense_treatment: string
+          id?: string
+          received_on: string
+          sequence_no?: never
+          supplier_bps: number
+          supplier_id: string
+          take_more_bps?: never
+        }
+        Update: {
+          code?: never
+          created_at?: string
+          expense_treatment?: string
+          id?: string
+          received_on?: string
+          sequence_no?: never
+          supplier_bps?: number
+          supplier_id?: string
+          take_more_bps?: never
+        }
+        Relationships: [
+          {
+            foreignKeyName: "consignment_batches_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "consignment_suppliers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      consignment_expenses: {
+        Row: {
+          amount_cents: number
+          batch_id: string
+          created_at: string
+          id: string
+          incurred_on: string
+          kind: string
+          memo: string | null
+          paid_by: string
+          recorded_by: string | null
+        }
+        Insert: {
+          amount_cents: number
+          batch_id: string
+          created_at?: string
+          id: string
+          incurred_on: string
+          kind: string
+          memo?: string | null
+          paid_by: string
+          recorded_by?: string | null
+        }
+        Update: {
+          amount_cents?: number
+          batch_id?: string
+          created_at?: string
+          id?: string
+          incurred_on?: string
+          kind?: string
+          memo?: string | null
+          paid_by?: string
+          recorded_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "consignment_expenses_batch_id_fkey"
+            columns: ["batch_id"]
+            isOneToOne: false
+            referencedRelation: "consignment_batches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      consignment_expense_units: {
+        Row: {
+          amount_cents: number
+          batch_id: string
+          expense_id: string
+          unit_id: string
+        }
+        Insert: {
+          amount_cents: number
+          batch_id: string
+          expense_id: string
+          unit_id: string
+        }
+        Update: {
+          amount_cents?: number
+          batch_id?: string
+          expense_id?: string
+          unit_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "consignment_expense_units_expense_id_batch_id_fkey"
+            columns: ["expense_id", "batch_id"]
+            isOneToOne: false
+            referencedRelation: "consignment_expenses"
+            referencedColumns: ["id", "batch_id"]
+          },
+          {
+            foreignKeyName: "consignment_expense_units_unit_id_batch_id_fkey"
+            columns: ["unit_id", "batch_id"]
+            isOneToOne: false
+            referencedRelation: "item_units"
+            referencedColumns: ["id", "consignment_batch_id"]
+          },
+        ]
+      }
+      consignment_payouts: {
+        Row: {
+          amount_cents: number
+          created_at: string
+          id: string
+          method: string
+          paid_on: string
+          recorded_by: string | null
+          reference: string
+          supplier_id: string
+        }
+        Insert: {
+          amount_cents: number
+          created_at?: string
+          id: string
+          method: string
+          paid_on: string
+          recorded_by?: string | null
+          reference: string
+          supplier_id: string
+        }
+        Update: {
+          amount_cents?: number
+          created_at?: string
+          id?: string
+          method?: string
+          paid_on?: string
+          recorded_by?: string | null
+          reference?: string
+          supplier_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "consignment_payouts_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "consignment_suppliers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      consignment_suppliers: {
+        Row: {
+          created_at: string
+          email: string | null
+          id: string
+          name: string
+          payment_details: string | null
+          phone: string | null
+          private_notes: string | null
+        }
+        Insert: {
+          created_at?: string
+          email?: string | null
+          id?: string
+          name: string
+          payment_details?: string | null
+          phone?: string | null
+          private_notes?: string | null
+        }
+        Update: {
+          created_at?: string
+          email?: string | null
+          id?: string
+          name?: string
+          payment_details?: string | null
+          phone?: string | null
+          private_notes?: string | null
+        }
+        Relationships: []
+      }
       cron_runs: {
         Row: {
           error: string | null
@@ -405,6 +600,8 @@ export type Database = {
       item_units: {
         Row: {
           code: string
+          consignment_batch_id: string | null
+          consignment_returned_at: string | null
           current_order_line_id: string | null
           id: string
           item_id: string
@@ -416,6 +613,8 @@ export type Database = {
         }
         Insert: {
           code: string
+          consignment_batch_id?: string | null
+          consignment_returned_at?: string | null
           current_order_line_id?: string | null
           id?: string
           item_id: string
@@ -427,6 +626,8 @@ export type Database = {
         }
         Update: {
           code?: string
+          consignment_batch_id?: string | null
+          consignment_returned_at?: string | null
           current_order_line_id?: string | null
           id?: string
           item_id?: string
@@ -437,6 +638,13 @@ export type Database = {
           unit_number?: number
         }
         Relationships: [
+          {
+            foreignKeyName: "item_units_consignment_batch_id_fkey"
+            columns: ["consignment_batch_id"]
+            isOneToOne: false
+            referencedRelation: "consignment_batches"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "item_units_current_order_line_id_fkey"
             columns: ["current_order_line_id"]
@@ -500,6 +708,7 @@ export type Database = {
           list_price_cents: number | null
           model: string | null
           power: string | null
+          private_notes: string | null
           published_at: string | null
           reserved_until: string | null
           retail_price_cents: number | null
@@ -538,6 +747,7 @@ export type Database = {
           list_price_cents?: number | null
           model?: string | null
           power?: string | null
+          private_notes?: string | null
           published_at?: string | null
           reserved_until?: string | null
           retail_price_cents?: number | null
@@ -576,6 +786,7 @@ export type Database = {
           list_price_cents?: number | null
           model?: string | null
           power?: string | null
+          private_notes?: string | null
           published_at?: string | null
           reserved_until?: string | null
           retail_price_cents?: number | null
@@ -715,14 +926,17 @@ export type Database = {
       lead_interest_tags: {
         Row: {
           interest_id: string
+          legacy_subcategory_slug: string | null
           tag_id: string
         }
         Insert: {
           interest_id: string
+          legacy_subcategory_slug?: string | null
           tag_id: string
         }
         Update: {
           interest_id?: string
+          legacy_subcategory_slug?: string | null
           tag_id?: string
         }
         Relationships: [
@@ -739,6 +953,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "lead_interests"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lead_interest_tags_legacy_subcategory_slug_fkey"
+            columns: ["legacy_subcategory_slug"]
+            isOneToOne: false
+            referencedRelation: "subcategories"
+            referencedColumns: ["slug"]
           },
           {
             foreignKeyName: "lead_interest_tags_tag_id_fkey"
@@ -914,6 +1135,7 @@ export type Database = {
           billing_address: string | null
           birthday: string | null
           business_name: string | null
+          business_registration_number: string | null
           consent_source: string | null
           created_at: string
           created_by: string | null
@@ -933,12 +1155,14 @@ export type Database = {
           unsubscribe_token: string
           unsubscribed_at: string | null
           updated_at: string
+          vat_number: string | null
           whatsapp_consent_at: string | null
         }
         Insert: {
           billing_address?: string | null
           birthday?: string | null
           business_name?: string | null
+          business_registration_number?: string | null
           consent_source?: string | null
           created_at?: string
           created_by?: string | null
@@ -958,12 +1182,14 @@ export type Database = {
           unsubscribe_token?: string
           unsubscribed_at?: string | null
           updated_at?: string
+          vat_number?: string | null
           whatsapp_consent_at?: string | null
         }
         Update: {
           billing_address?: string | null
           birthday?: string | null
           business_name?: string | null
+          business_registration_number?: string | null
           consent_source?: string | null
           created_at?: string
           created_by?: string | null
@@ -983,6 +1209,7 @@ export type Database = {
           unsubscribe_token?: string
           unsubscribed_at?: string | null
           updated_at?: string
+          vat_number?: string | null
           whatsapp_consent_at?: string | null
         }
         Relationships: []
@@ -1056,6 +1283,8 @@ export type Database = {
       }
       order_lines: {
         Row: {
+          agreed_price_cents: number | null
+          consignment_paid_price_cents: number | null
           created_at: string
           held_from_status: Database["public"]["Enums"]["item_status"] | null
           id: string
@@ -1069,6 +1298,8 @@ export type Database = {
           unit_code: string
         }
         Insert: {
+          agreed_price_cents?: number | null
+          consignment_paid_price_cents?: number | null
           created_at?: string
           held_from_status?: Database["public"]["Enums"]["item_status"] | null
           id?: string
@@ -1082,6 +1313,8 @@ export type Database = {
           unit_code: string
         }
         Update: {
+          agreed_price_cents?: number | null
+          consignment_paid_price_cents?: number | null
           created_at?: string
           held_from_status?: Database["public"]["Enums"]["item_status"] | null
           id?: string
@@ -1237,6 +1470,7 @@ export type Database = {
           plan_months: number | null
           plan_payment_day: number | null
           plan_start: string | null
+          private_notes: string | null
           purchase_option: string | null
           sale_plan: string | null
           sales_channel: string | null
@@ -1277,6 +1511,7 @@ export type Database = {
           plan_months?: number | null
           plan_payment_day?: number | null
           plan_start?: string | null
+          private_notes?: string | null
           purchase_option?: string | null
           sale_plan?: string | null
           sales_channel?: string | null
@@ -1317,6 +1552,7 @@ export type Database = {
           plan_months?: number | null
           plan_payment_day?: number | null
           plan_start?: string | null
+          private_notes?: string | null
           purchase_option?: string | null
           sale_plan?: string | null
           sales_channel?: string | null
@@ -1523,6 +1759,102 @@ export type Database = {
           },
         ]
       }
+      quote_lines: {
+        Row: {
+          description: string
+          id: string
+          item_id: string
+          item_unit_id: string
+          position: number
+          price_cents: number
+          quote_id: string
+          unit_code: string
+        }
+        Insert: {
+          description: string
+          id?: string
+          item_id: string
+          item_unit_id: string
+          position: number
+          price_cents: number
+          quote_id: string
+          unit_code: string
+        }
+        Update: {
+          description?: string
+          id?: string
+          item_id?: string
+          item_unit_id?: string
+          position?: number
+          price_cents?: number
+          quote_id?: string
+          unit_code?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quote_lines_item_unit_id_item_id_fkey"
+            columns: ["item_unit_id", "item_id"]
+            isOneToOne: false
+            referencedRelation: "item_units"
+            referencedColumns: ["id", "item_id"]
+          },
+          {
+            foreignKeyName: "quote_lines_quote_id_fkey"
+            columns: ["quote_id"]
+            isOneToOne: false
+            referencedRelation: "quotes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      quotes: {
+        Row: {
+          code: string
+          converted_order_id: string | null
+          created_at: string
+          document: Json | null
+          id: string
+          issued_at: string | null
+          lead_id: string | null
+          sequence_no: number
+        }
+        Insert: {
+          code?: never
+          converted_order_id?: string | null
+          created_at?: string
+          document?: Json | null
+          id?: string
+          issued_at?: string | null
+          lead_id?: string | null
+          sequence_no?: never
+        }
+        Update: {
+          code?: never
+          converted_order_id?: string | null
+          created_at?: string
+          document?: Json | null
+          id?: string
+          issued_at?: string | null
+          lead_id?: string | null
+          sequence_no?: never
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quotes_converted_order_id_fkey"
+            columns: ["converted_order_id"]
+            isOneToOne: true
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "quotes_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       staff_profiles: {
         Row: {
           active: boolean
@@ -1638,6 +1970,46 @@ export type Database = {
       }
     }
     Views: {
+      consignment_unit_accounts: {
+        Row: {
+          batch_code: string | null
+          batch_id: string | null
+          collected_goods_cents: number | null
+          expense_treatment: string | null
+          expenses_cents: number | null
+          item_id: string | null
+          order_code: string | null
+          order_id: string | null
+          received_on: string | null
+          reimbursed_cents: number | null
+          selling_price_cents: number | null
+          stock_state: string | null
+          supplier_bps: number | null
+          supplier_earned_cents: number | null
+          supplier_expenses_cents: number | null
+          supplier_id: string | null
+          supplier_reimbursed_cents: number | null
+          supplier_share_cents: number | null
+          take_more_bps: number | null
+          take_more_share_cents: number | null
+          title: string | null
+          unit_code: string | null
+          unit_id: string | null
+        }
+        Relationships: []
+      }
+      consignment_cancelled_sales: {
+        Row: {
+          id: string | null
+          order_code: string | null
+          order_id: string | null
+          selling_price_cents: number | null
+          supplier_id: string | null
+          unit_code: string | null
+          voided_at: string | null
+        }
+        Relationships: []
+      }
       item_analytics: {
         Row: {
           arrived_at: string | null
@@ -2016,6 +2388,66 @@ export type Database = {
       }
     }
     Functions: {
+      add_quote_units: {
+        Args: { p_quote_id: string; p_quantity: number; p_code?: string; p_item_id?: string }
+        Returns: string[]
+      }
+      assign_consignment_units: {
+        Args: { p_item_id: string; p_batch_id: string; p_unit_ids: string[] }
+        Returns: undefined
+      }
+      change_quote_line: {
+        Args: { p_quote_id: string; p_line_id: string; p_cents: number | null }
+        Returns: undefined
+      }
+      consignment_statement: {
+        Args: { p_supplier_id: string }
+        Returns: Json
+      }
+      convert_quote: {
+        Args: { p_quote_id: string }
+        Returns: string
+      }
+      discard_quote: {
+        Args: { p_quote_id: string }
+        Returns: undefined
+      }
+      issue_quote: {
+        Args: { p_quote_id: string; p_issuer: Json }
+        Returns: undefined
+      }
+      open_quote: {
+        Args: never
+        Returns: string
+      }
+      record_consignment_expense: {
+        Args: { p_request_id: string; p_batch_id: string; p_kind: string; p_paid_by: string; p_cents: number; p_date: string; p_memo: string; p_unit_ids: string[] }
+        Returns: undefined
+      }
+      record_consignment_payout: {
+        Args: { p_request_id: string; p_supplier_id: string; p_cents: number; p_date: string; p_method: string; p_reference: string }
+        Returns: undefined
+      }
+      return_consignment_unit: {
+        Args: { p_unit_id: string }
+        Returns: string
+      }
+      set_lead_interest_tags: {
+        Args: { p_interest_id: string; p_tag_ids: string[] }
+        Returns: undefined
+      }
+      set_order_line_price: {
+        Args: { p_order_id: string; p_line_id: string; p_cents: number | null }
+        Returns: undefined
+      }
+      set_order_private_notes: {
+        Args: { p_order_id: string; p_notes: string }
+        Returns: undefined
+      }
+      set_quote_customer: {
+        Args: { p_quote_id: string; p_lead_id: string | null }
+        Returns: undefined
+      }
       add_catalogue_tag: {
         Args: { p_category_id: string; p_name: string }
         Returns: {

@@ -50,6 +50,9 @@ export type LeadPatch = {
   phone?: string | null;
   birthday?: string | null;
   business_name?: string | null;
+  vat_number?: string | null;
+  business_registration_number?: string | null;
+  billing_address?: string | null;
   source?: LeadSource;
   status?: LeadStatus;
   notes?: string | null;
@@ -70,6 +73,9 @@ export async function createLead(formData: FormData): Promise<never> {
       email,
       phone,
       business_name: read("business_name"),
+      vat_number: read("vat_number"),
+      business_registration_number: read("business_registration_number"),
+      billing_address: read("billing_address"),
       source: (read("source") as LeadSource) ?? "walk_in",
       created_by: staff.userId,
     })
@@ -159,8 +165,10 @@ export async function updateLead(id: string, patch: LeadPatch): Promise<ActionRe
   await requireStaff();
   const client = await supabase();
 
-  const { error } = await client.from("leads").update(patch).eq("id", id);
+  const { data, error } = await client.from("leads").update(patch)
+    .eq("id", id).is("deleted_at", null).select("id").maybeSingle();
   if (error) return { ok: false, error: humanise(error.message) };
+  if (!data) return { ok: false, error: "That customer could not be updated." };
 
   revalidatePath(`/leads/${id}`);
   revalidatePath("/leads");
@@ -295,18 +303,8 @@ export async function setInterestTags(
   await requireStaff();
   const client = await supabase();
 
-  const { error: clearError } = await client
-    .from("lead_interest_tags")
-    .delete()
-    .eq("interest_id", interestId);
-  if (clearError) return { ok: false, error: humanise(clearError.message) };
-
-  if (tagIds.length) {
-    const { error } = await client
-      .from("lead_interest_tags")
-      .insert(tagIds.map((tag_id) => ({ interest_id: interestId, tag_id })));
-    if (error) return { ok: false, error: humanise(error.message) };
-  }
+  const { error } = await client.rpc("set_lead_interest_tags", { p_interest_id: interestId, p_tag_ids: tagIds });
+  if (error) return { ok: false, error: humanise(error.message) };
 
   revalidatePath(`/leads/${leadId}`);
   return { ok: true };

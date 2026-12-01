@@ -8,6 +8,7 @@ import type { Segment } from "@takemore/core";
 export type IndexItem = {
   segments: Segment[];
   slug: string;
+  sku?: string;
   title: string;
   brand: string;
   category: string;
@@ -50,7 +51,7 @@ const load = () => {
   return cached;
 };
 
-export default function useCatalogueIndex(): CatalogueIndex | null {
+export default function useCatalogueIndex(acrossSegments = false): CatalogueIndex | null {
   const { segment } = useSegment();
   const [index, setIndex] = useState<CatalogueIndex | null>(null);
 
@@ -66,6 +67,7 @@ export default function useCatalogueIndex(): CatalogueIndex | null {
 
   return useMemo(() => {
     if (!index) return null;
+    if (acrossSegments) return index;
     const items = index.items.filter((item) => item.segments?.includes(segment));
     return {
       items,
@@ -73,5 +75,5 @@ export default function useCatalogueIndex(): CatalogueIndex | null {
       categories: index.categories.filter((c) => c.divisionSlug === segment || items.some((i) => i.category === c.name))
         .map((c) => ({ ...c, divisionSlug: segment, count: items.filter((i) => i.category === c.name).length })),
     };
-  }, [index, segment]);
+  }, [index, segment, acrossSegments]);
 }

@@ -19,6 +19,8 @@ import type { PaymentMethod } from "./orders.ts";
 
 export const INVOICE_KINDS = ["proforma", "invoice"] as const;
 export type InvoiceKind = (typeof INVOICE_KINDS)[number];
+export type DocumentKind = InvoiceKind | "quote";
+export const QUOTE_STOCK_TERMS = "Items remain available for sale until a reservation deposit or full payment has been received and confirmed.";
 
 /**
  * What goes at the top of the page — and the reason this is a lookup rather
@@ -31,9 +33,10 @@ export type InvoiceKind = (typeof INVOICE_KINDS)[number];
  * number for the same reason, so the rule is enforced at both ends rather than
  * remembered at either.
  */
-export const INVOICE_HEADINGS: Record<InvoiceKind, string> = {
+export const INVOICE_HEADINGS: Record<DocumentKind, string> = {
   proforma: "Proforma Invoice",
   invoice: "Invoice",
+  quote: "Quote",
 };
 
 /** The line under the heading that says what the reader is holding. */
@@ -69,6 +72,8 @@ export type InvoiceCustomer = {
   phone: string | null;
   email: string | null;
   address: string | null;
+  vat_number?: string | null;
+  business_registration_number?: string | null;
 };
 
 export type InvoiceLine = {
@@ -108,10 +113,10 @@ export type InvoicePayment = {
  * and is why the renderer takes this and no database client.
  */
 export type InvoiceDocument = {
-  kind: InvoiceKind;
+  kind: DocumentKind;
   number: string;
   issued_at: string;
-  due_at: string;
+  due_at: string | null;
   order_code: string;
   issuer: InvoiceIssuer;
   customer: InvoiceCustomer;

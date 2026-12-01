@@ -73,8 +73,8 @@ export default function NotesPanel({
 
   return (
     <Panel
-      title="Anything else"
-      subtitle="Goes on the invoice, under the machines."
+      title="Invoice note"
+      subtitle="Printed on the customer's invoice."
       actions={saving ? <span className="text-[11px] font-light text-muted">Saving…</span> : null}
     >
       <Textarea

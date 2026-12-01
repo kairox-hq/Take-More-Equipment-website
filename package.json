@@ -37,13 +37,18 @@
     "test": "npm run test:schema && npm run test:rls && npm run test:parity && npm run test:leads && npm run test:orders && npm run test:email",
     "prepare": "node scripts/install-hooks.mjs"
   },
+  "overrides": {
+    "next": {
+      "postcss": "8.5.25"
+    }
+  },
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.5",
     "@iconify-json/mdi": "1.2.3",
     "@iconify-json/solar": "1.2.6",
     "husky": "^9.1.7",
     "lint-staged": "^15.5.2",
-    "sharp": "^0.34.5",
+    "sharp": "0.35.6",
     "supabase": "^2.112.0"
   }
 }

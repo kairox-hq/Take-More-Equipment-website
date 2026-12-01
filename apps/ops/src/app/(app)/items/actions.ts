@@ -98,6 +98,18 @@ export type ItemPatch = {
   featured?: boolean;
 };
 
+export async function setItemPrivateNotes(id: string, notes: string): Promise<ActionResult> {
+  await requireStaff();
+  if (notes.length > 4000) return { ok: false, error: "Use at most 4,000 characters." };
+  const client = await supabase();
+  const { data, error } = await client.from("items").update({ private_notes: notes.trim() || null })
+    .eq("id", id).is("deleted_at", null).select("id").maybeSingle();
+  if (error) return { ok: false, error: humanise(error.message) };
+  if (!data) return { ok: false, error: "That item could not be updated." };
+  revalidatePath(`/items/${id}`);
+  return { ok: true };
+}
+
 export async function updateItem(id: string, patch: ItemPatch): Promise<ActionResult> {
   await requireStaff();
   if (patch.stock_quantity !== undefined && patch.stock_quantity !== null &&
@@ -509,12 +521,13 @@ export async function reorderMedia(
  *
  * ── What counts as "nothing was recorded" ─────────────────────────────────
  *
- * All five, and they are checked HERE rather than trusted from the browser:
+ * Checked here before choosing whether to discard or archive a draft:
  *
  *   never published        no customer ever saw it
  *   no photograph          nobody walked over and photographed it
  *   no cost line           no money was ever attached to it
- *   not on an order        nobody has quoted or sold it
+ *   no orders or quotes    nobody has quoted or sold it
+ *   no private notes or supplier history
  *   in the workshop or
  *   for sale               not reserved, not sold — those are order states,
  *                          and this is the belt to the order check's braces
@@ -525,7 +538,7 @@ export async function reorderMedia(
  *
  * The admin key is here for the same reason it is in discardOrder(): the only
  * DELETE policy on items is owner-only, and the person who needs to undo a
- * mis-tap is whoever made it. The five conditions above are what stands in for
+ * mis-tap is whoever made it. The conditions above are what stands in for
  * that policy, and they are stricter than it.
  */
 export async function deleteItem(
@@ -536,7 +549,7 @@ export async function deleteItem(
 
   const { data: item, error: readError } = await client
     .from("items")
-    .select("id, sku, title, status, published_at")
+    .select("id, sku, title, status, published_at, private_notes")
     .eq("id", id)
     .is("deleted_at", null)
     .maybeSingle();
@@ -551,17 +564,19 @@ export async function deleteItem(
     return { ok: false, error: "It is on an order — cancel or finish that order first." };
   }
 
-  const [media, costs, lines] = await Promise.all([
+  const references = await Promise.all([
     client.from("item_media").select("id", { count: "exact", head: true }).eq("item_id", id),
     client.from("item_costs").select("id", { count: "exact", head: true }).eq("item_id", id),
     client.from("order_lines").select("id", { count: "exact", head: true }).eq("item_id", id),
+    client.from("quote_lines").select("id", { count: "exact", head: true }).eq("item_id", id),
+    client.from("item_units").select("id", { count: "exact", head: true }).eq("item_id", id)
+      .not("consignment_batch_id", "is", null),
   ]);
 
   const untouched =
     !item.published_at &&
-    (media.count ?? 0) === 0 &&
-    (costs.count ?? 0) === 0 &&
-    (lines.count ?? 0) === 0 &&
+    !item.private_notes &&
+    references.every(result => !result.error && result.count === 0) &&
     (item.status === "refurbishing" || item.status === "listed");
 
   if (untouched) {
@@ -577,6 +592,7 @@ export async function deleteItem(
       .eq("id", id)
       .in("status", ["refurbishing", "listed"])
       .is("published_at", null)
+      .is("private_notes", null)
       .select("id");
 
     if (error) return { ok: false, error: humanise(error.message) };

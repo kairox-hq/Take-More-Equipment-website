@@ -23,6 +23,7 @@ import {
   type OrderStatus,
 } from "@takemore/core";
 import ItemThumb from "@/components/ItemThumb";
+import PrivateNotes from "@/components/PrivateNotes";
 import type {
   OrderDetail,
   OrderEconomics,
@@ -41,7 +42,8 @@ import PaymentPanel from "./PaymentPanel";
 import PaymentLedger from "./PaymentLedger";
 import NotesPanel from "./NotesPanel";
 import InvoicePanel from "./InvoicePanel";
-import { removeLine, choosePurchaseOption, discardOrder } from "../actions";
+import UnitPriceEditor from "./UnitPriceEditor";
+import { addLine, createOrderCustomer, editOrderCustomer, setOrderCustomer, setOrderPrivateNotes, saveUnitPrice, removeLine, choosePurchaseOption, discardOrder } from "../actions";
 
 const STATUS_CHROME: Record<OrderStatus, string> = {
   draft: "border-accent/40 text-accent",
@@ -92,6 +94,7 @@ export default function OrderScreen({
   const [removing, setRemoving] = useState<string | null>(null);
   const [switching, setSwitching] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [pricing, setPricing] = useState(false);
   /** Hire dates typed but not yet saved. The pay button waits for them. */
   const [planDirty, setPlanDirty] = useState(false);
   const [chargesDirty, setChargesDirty] = useState(false);
@@ -120,9 +123,10 @@ export default function OrderScreen({
     await Promise.allSettled([...pending.current]);
   }, []);
 
-  const busy = isPending || switching || adding || removing !== null;
+  const busy = isPending || switching || adding || pricing || removing !== null;
   const locked = order.status !== "draft" || Boolean(order.plan_confirmed_at);
   const hire = order.kind === "hire";
+  const canEditUnitPrices = !locked && !hire && (order.receipts.length === 0 || Boolean(order.sold_by));
   /**
    * The number of days the hire is priced on, from the SAVED dates — the
    * figures on this screen must agree with what confirm_hire_paid() is about to
@@ -135,6 +139,10 @@ export default function OrderScreen({
   const costByLine = new Map(lineCosts.map((c) => [c.line_id, c]));
 
   const listTotal = lines.reduce((sum, line) => sum + line.list_price_cents, 0);
+  const unitPricing = !hire && lines.some(line => line.agreed_price_cents !== null);
+  const unitTotal = unitPricing
+    ? lines.reduce((sum, line) => sum + (line.agreed_price_cents ?? line.list_price_cents), 0)
+    : null;
   const chargedTotal = (hire && order.status === "draft" ? hireTotal : order.sold_total_cents ?? listTotal) + orderChargesCents(order);
   const balance = planBalance(order, chargedTotal, order.receipts);
   const retailTotal = lines.reduce((sum, line) => sum + (line.retail_price_cents ?? 0), 0);
@@ -150,6 +158,7 @@ export default function OrderScreen({
    * would be the one who found out.
    */
   const preview =
+    unitPricing ? lines.map(line => line.agreed_price_cents ?? line.list_price_cents) :
     !locked && !hire && order.sold_total_cents
       ? allocateSoldTotal(
           order.sold_total_cents,
@@ -167,6 +176,19 @@ export default function OrderScreen({
   };
 
   const option = purchaseOption(order);
+  const changeUnitPrice = async (lineId: string, cents: number | null) => {
+    setPricing(true);
+    try {
+      const result = await saveUnitPrice(order.id, lineId, cents);
+      handled(result.ok ? { ok: true, message: "Unit price saved." } : { ok: false, message: result.error });
+      return result.ok;
+    } catch {
+      handled({ ok: false, message: "Could not confirm the price. Refresh and try again." });
+      return false;
+    } finally {
+      setPricing(false);
+    }
+  };
   const switchOption = async (next: PurchaseOption) => {
     if (next === option) return;
     setSwitching(true);
@@ -255,7 +277,7 @@ export default function OrderScreen({
         }
       >
         <div className="space-y-3">
-          {!locked && <ProductPicker orderId={order.id} disabled={busy} onBusy={setAdding} onDone={handled} />}
+          {!locked && <ProductPicker orderId={order.id} onAdd={ref => addLine(order.id, ref)} disabled={busy} onBusy={setAdding} onDone={handled} />}
 
           {lines.length === 0 ? (
             <p className="text-sm font-light text-muted py-6 text-center">
@@ -348,12 +370,14 @@ export default function OrderScreen({
                           )}
                           {!hire && share !== null && (
                             <Figure
-                              label={locked ? "Sold for" : "Will record"}
+                              label={order.status === "paid" ? "Sold for" : unitPricing ? "Agreed price" : "Will record"}
                               value={rands(share)}
                               accent
                             />
                           )}
                         </div>
+                        {canEditUnitPrices && <UnitPriceEditor line={line} disabled={busy}
+                          save={cents => changeUnitPrice(line.id, cents)} />}
                       </div>
                     </div>
                   </li>
@@ -376,7 +400,10 @@ export default function OrderScreen({
         </div>
       </Panel>
 
-      <CustomerPicker order={order} locked={locked} onDone={handled} />
+      <CustomerPicker lead={order.lead} locked={locked} disabled={busy} onDone={handled}
+        onAttach={id => setOrderCustomer(order.id, id)}
+        onCreate={input => createOrderCustomer(order.id, input)}
+        onEdit={(id, input) => editOrderCustomer(order.id, id, input)} />
 
       <Panel title="3. Purchase option" subtitle="Choose the agreement. Choosing an option does not record a payment.">
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">
@@ -391,7 +418,7 @@ export default function OrderScreen({
         {option === 'payjustnow' && <p className="mt-3 text-xs text-muted">Record the payment received from PayJustNow. Customer instalments are handled by the provider.</p>}
       </Panel>
 
-      {!hire && option && option !== 'immediate' && option !== 'payjustnow' && <SalePlanPanel key={`${order.id}-${order.plan_confirmed_at ?? order.sale_plan}-${order.sold_total_cents ?? "quote"}`} order={order} listTotal={listTotal} financeInitialPercent={financeInitialPercent} busy={busy || chargesDirty || deliveryDirty || channelDirty} onDone={handled} onDirty={setPlanDirty} />}
+      {!hire && option && option !== 'immediate' && option !== 'payjustnow' && <SalePlanPanel key={`${order.id}-${order.plan_confirmed_at ?? order.sale_plan}-${order.sold_total_cents ?? "quote"}`} order={order} listTotal={listTotal} unitTotal={unitTotal} financeInitialPercent={financeInitialPercent} busy={busy || chargesDirty || deliveryDirty || channelDirty} onDone={handled} onDirty={setPlanDirty} />}
 
       {hire && (
         <HirePanel
@@ -415,12 +442,14 @@ export default function OrderScreen({
           where a salesperson stops looking once the money is taken. It prints
           on the invoice, which is what makes it worth typing. */}
       <NotesPanel order={order} locked={order.status !== "draft"} busy={busy} track={track} onDone={handled} />
+      <PrivateNotes value={order.private_notes} save={notes => setOrderPrivateNotes(order.id, notes)} />
 
 
       {(hire || option === "immediate" || option === "payjustnow") && <PaymentPanel
-        key={`${order.id}-${option}-${listTotal}`}
+        key={`${order.id}-${option}-${listTotal}-${unitPricing}`}
         order={order}
         listTotalCents={listTotal}
+        unitTotal={unitTotal}
         costTotalCents={costTotal}
         showCosts={showCosts}
         // Everybody, since 20260819110000 removed the ranks. Reopening still

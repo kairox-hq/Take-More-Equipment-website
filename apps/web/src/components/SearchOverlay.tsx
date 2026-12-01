@@ -1,12 +1,14 @@
 "use client";
 
-import { AVAILABILITY_LABELS, gradeLabel } from "@takemore/core";
+import { AVAILABILITY_LABELS, gradeLabel, normaliseItemCode } from "@takemore/core";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import useScrollLock from "@/hooks/useScrollLock";
 import { priceLabel } from "@/data/equipment";
 import useCatalogueIndex from "@/hooks/useCatalogueIndex";
+
+const searchable = (value: string) => value.normalize("NFD").replace(/\p{M}/gu,"").toLowerCase().replace(/[-_]+/g," ");
 
 /**
  * Type-ahead over the catalogue. Matches title, brand, category and tags so
@@ -21,7 +23,7 @@ export default function SearchOverlay({
 }) {
   const [query, setQuery] = useState(initialQuery);
   const inputRef = useRef<HTMLInputElement>(null);
-  const index = useCatalogueIndex();
+  const index = useCatalogueIndex(true);
 
   useScrollLock();
 
@@ -35,15 +37,17 @@ export default function SearchOverlay({
   }, [onClose]);
 
   const results = useMemo(() => {
-    const term = query.trim().toLowerCase();
+    const term = searchable(query.trim()).trim();
     if (!term) return [];
+    const code = normaliseItemCode(query.trim().replace(/\.[1-9]\d*$/, ""));
+    const exact = code ? (index?.items ?? []).find(item => item.sku === code) : undefined;
+    if (exact) return [exact];
+    const words = term.split(/\s+/);
     return (index?.items ?? [])
-      .filter((item) =>
-        [item.title, item.brand, item.category, ...item.tags]
-          .join(" ")
-          .toLowerCase()
-          .includes(term)
-      )
+      .filter(item => {
+        const text = searchable([item.title, item.brand, item.category, item.sku, ...item.tags].join(" "));
+        return words.every(word => text.includes(word));
+      })
       .slice(0, 6);
   }, [query, index]);
 
@@ -120,7 +124,7 @@ export default function SearchOverlay({
                         {item.title}
                       </span>
                       <span className="text-xs font-light text-muted truncate">
-                        {[item.brand, item.category, gradeLabel(item.grade)]
+                        {[item.sku, item.brand, item.category, gradeLabel(item.grade)]
                           .filter(Boolean)
                           .join(" · ")}
                       </span>

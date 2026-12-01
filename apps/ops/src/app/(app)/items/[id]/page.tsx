@@ -19,6 +19,7 @@ import { canSeeCosts } from "@takemore/core";
 import ItemEditor from "./ItemEditor";
 import WhoWantsThis from "./WhoWantsThis";
 import UnitInventory from "./UnitInventory";
+import { getConsignmentBatchChoices } from "@/lib/consignment";
 
 export const dynamic = "force-dynamic";
 
@@ -42,6 +43,7 @@ export default async function ItemPage({
     staff,
     item,
     units,
+    batchChoices,
     divisions,
     categories,
     subcategories,
@@ -55,6 +57,7 @@ export default async function ItemPage({
     staffPromise,
     getItem(id),
     getItemUnits(id),
+    staffPromise.then(() => getConsignmentBatchChoices()),
     getDivisions(),
     getCategories(),
     getSubcategories(),
@@ -81,7 +84,7 @@ export default async function ItemPage({
 
       <ItemEditor
         item={item}
-        unitInventory={<UnitInventory itemId={id} units={units} />}
+        unitInventory={<UnitInventory itemId={id} units={units} batchChoices={batchChoices} />}
         divisions={divisions}
         categories={categories}
         subcategories={subcategories}
