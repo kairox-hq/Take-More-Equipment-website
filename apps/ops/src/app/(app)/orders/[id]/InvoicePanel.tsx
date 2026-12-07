@@ -94,17 +94,11 @@ export default function InvoicePanel({
   /**
    * A document that no longer describes the sale.
    *
-   * Only checkable for an invoice: a paid order always has an agreed total, so
-   * the document's figure and the order's generated `charged_total_cents` must
-   * be the same number. They come apart when a sale is reopened, corrected and
-   * confirmed again — at which point the invoice in the customer's hand is
-   * wrong and somebody has to be told, rather than the screen quietly showing a
-   * green tick.
-   *
-   * A proforma is deliberately not checked: it is issued against an order that
-   * is still being negotiated, so its total is expected to move.
+   * Sharing uses the current customer and balance. Require a new document
+   * whenever they have moved away from the issued snapshot.
    */
-  const stale = !cancelled && current !== null && (!order.lead_id || current.total_cents !== chargedTotalCents || (order.charges_ready && current.received_cents !== balance.received));
+  const stale = !cancelled && current !== null && (!order.lead_id || current.customer_changed ||
+    current.total_cents !== chargedTotalCents || (order.charges_ready && current.received_cents !== balance.received));
 
   const url = current ? `/api/invoices/${current.id}` : null;
   const filename = current ? invoiceFilename(current) : null;
@@ -212,7 +206,7 @@ export default function InvoicePanel({
   );
 
   const send = async () => {
-    if (!url || !filename) return;
+    if (!url || !filename || stale) return;
     setHint(null);
 
     const digits = whatsappDigits(order.lead?.phone);
@@ -227,7 +221,7 @@ export default function InvoicePanel({
      * Nothing is awaited before this call: navigator.share() has to run inside
      * the gesture that triggered it, which is why `file` was fetched on mount.
      */
-    if (touch && file && navigator.canShare?.({ files: [file] })) {
+    if (touch && file?.name === filename && navigator.canShare?.({ files: [file] })) {
       try {
         await navigator.share({ files: [file], text: message });
         return;
@@ -297,9 +291,9 @@ export default function InvoicePanel({
 
             {stale && (
               <p className="text-xs text-status-sold bg-status-sold/10 border border-status-sold/30 rounded-xl px-3 py-2.5">
-                This sale has been corrected since {current.number} went out — it says{" "}
-                {rands(current.total_cents)} and the order now says {rands(chargedTotalCents)}. Update
-                the invoice before sending the customer this balance.
+                {current.customer_changed
+                  ? `Customer details have changed since ${current.number} was issued. Issue an updated document before sharing it.`
+                  : `The order has changed since ${current.number} was issued. Issue an updated document before sharing it.`}
               </p>
             )}
 
@@ -341,7 +335,7 @@ export default function InvoicePanel({
                 Not shown on a desktop because there the main button already
                 does exactly this.
               */}
-              {touch && (
+              {touch && !stale && !disabled && (
                 <button
                   type="button"
                   onClick={() => {

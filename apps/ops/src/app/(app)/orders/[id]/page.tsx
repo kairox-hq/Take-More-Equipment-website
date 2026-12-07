@@ -35,6 +35,16 @@ export default async function OrderPage({
     getOrderInvoices(id),
   ]);
   if (!order) notFound();
+  const lead = order.lead;
+  const invoiceSummaries = invoices.map(({ customer_snapshot: customer, ...invoice }) => ({
+    ...invoice,
+    customer_changed: Boolean(lead && customer && [
+      [lead.full_name, customer.name], [lead.business_name, customer.business],
+      [lead.phone, customer.phone], [lead.email, customer.email],
+      [lead.billing_address, customer.address], [lead.vat_number, customer.vat_number],
+      [lead.business_registration_number, customer.business_registration_number],
+    ].some(([current, issued]) => (current ?? null) !== (issued ?? null))),
+  }));
 
   return (
     <div className="max-w-5xl">
@@ -51,7 +61,7 @@ export default async function OrderPage({
         lines={lines}
         economics={economics.order}
         lineCosts={economics.lines}
-        invoices={invoices}
+        invoices={invoiceSummaries}
         // Read on the server because the business's own details are environment
         // variables — this repository is public, so they cannot be in source and
         // the browser has no way to see them. The panel only needs to know

@@ -88,6 +88,9 @@ export default async function ProductPage({
    * `<` is escaped so a description can never close the script tag.
    */
   const canonical = `https://${site.domain}/stock/${item.slug}`;
+  const itemCondition = item.grade === "N"
+    ? "https://schema.org/NewCondition"
+    : "https://schema.org/UsedCondition";
   const structuredData = {
     "@context": "https://schema.org",
     "@type": "Product",
@@ -96,14 +99,14 @@ export default async function ProductPage({
     ...(item.description ? { description: item.description } : {}),
     ...(item.sku ? { sku: item.sku } : {}),
     ...(item.brand ? { brand: { "@type": "Brand", name: item.brand } } : {}),
-    itemCondition: "https://schema.org/RefurbishedCondition",
+    itemCondition,
     url: canonical,
     offers: {
       "@type": "Offer",
       url: canonical,
       priceCurrency: "ZAR",
       ...(item.price > 0 ? { price: item.price } : {}),
-      itemCondition: "https://schema.org/RefurbishedCondition",
+      itemCondition,
       availability: unavailable ? "https://schema.org/OutOfStock" : "https://schema.org/InStock",
       seller: { "@type": "Organization", name: site.legalName },
     },

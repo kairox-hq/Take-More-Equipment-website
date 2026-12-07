@@ -360,9 +360,10 @@ export default function ItemEditor({
           <div className="flex items-center gap-2 mb-2">
             <ItemCode code={item.sku} size="chip" />
             <Link
-              href={`/items/${item.id}/label`}
+              href={`/items/${item.id}/label?format=sticker`}
               target="_blank"
-              title="Open a printable label"
+              aria-label="Print price stickers"
+              title="Print price stickers"
               className="w-9 h-9 rounded-xl border border-border text-muted hover:text-white
                          hover:border-white/25 transition-colors flex items-center justify-center shrink-0"
             >

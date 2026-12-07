@@ -1228,6 +1228,7 @@ export type Database = {
           share_token: string
           supersedes: string | null
           total_cents: number
+          warranty_notice: string | null
         }
         Insert: {
           balance_cents?: number | null
@@ -1242,6 +1243,7 @@ export type Database = {
           share_token?: string
           supersedes?: string | null
           total_cents: number
+          warranty_notice?: string | null
         }
         Update: {
           balance_cents?: number | null
@@ -1256,6 +1258,7 @@ export type Database = {
           share_token?: string
           supersedes?: string | null
           total_cents?: number
+          warranty_notice?: string | null
         }
         Relationships: [
           {

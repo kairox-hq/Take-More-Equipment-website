@@ -360,8 +360,10 @@ let doc = r.issue_invoice;
 check("the invoice run continues the spreadsheet rather than restarting it",
       doc.number === "INV-0015", doc.number);
 
-let stored = await one(db, `select document d, total_cents t from public.order_invoices
+let stored = await one(db, `select document d, total_cents t, warranty_notice from public.order_invoices
                             where number = '${doc.number}'`);
+check("a newly issued invoice stores the approved warranty notice",
+      stored.warranty_notice === "No additional warranty or guarantee unless agreed otherwise. Your statutory rights remain unaffected.");
 check("the invoice asks for exactly what the order says the customer pays",
       num(stored.t) === 4_615_000 && num(stored.t) === num(
         (await one(db, `select charged_total_cents c from public.orders where id='${order.id}'`)).c
@@ -615,6 +617,39 @@ await db.exec(`update public.items set status = 'listed' where id='${bench2.id}'
 await db.exec(`update public.items set published_at = now() where id='${bench2.id}'`);
 r = await one(db, `select published_at p from public.items where id='${bench2.id}'`);
 check("tapping For sale once it is priced puts it back on the same page", r.p !== null);
+
+console.log("\nFIRST PUBLIC PRODUCT ADDRESSES");
+{
+  async function intake() {
+    const { id } = await one(db, `insert into public.items default values returning id`);
+    await db.exec(`update public.items set title='Single door display freezer', category_id='${category}',
+      condition_grade='B', description='Used single door display freezer in good working condition.',
+      list_price_cents=352075, status='listed' where id='${id}'`);
+    await db.exec(`insert into public.item_media (item_id, kind, storage_path)
+      values ('${id}', 'photo', 't/${id}.jpg')`);
+    return id;
+  }
+
+  const draft = await intake();
+  const duplicate = await intake();
+  check("the completed draft remains private until published",
+    !(await one(db, `select slug from public.public_items where id='${draft}'`)));
+  for (const id of [draft, duplicate]) {
+    await db.exec(`update public.items set published_at=now() where id='${id}'`);
+  }
+  check("a new listing's address uses the title instead of Untitled item",
+    (await one(db, `select slug from public.public_items where id='${draft}'`))?.slug === "single-door-display-freezer");
+  check("a second listing with the same title has its own address",
+    (await one(db, `select slug from public.public_items where id='${duplicate}'`))?.slug === "single-door-display-freezer-2");
+
+  const oldListing = await intake();
+  await db.exec(`update public.items set published_at=now(), slug='untitled-item-4242' where id='${oldListing}'`);
+  await db.exec(`update public.items set status='refurbishing' where id='${oldListing}'`);
+  await db.exec(`update public.items set title='Updated display freezer', status='listed' where id='${oldListing}'`);
+  await db.exec(`update public.items set published_at=now() where id='${oldListing}'`);
+  check("an older placeholder address survives removal, renaming and relisting",
+    (await one(db, `select slug from public.public_items where id='${oldListing}'`))?.slug === "untitled-item-4242");
+}
 
 // ---------------------------------------------------------------------------
 // A hire, end to end
@@ -927,6 +962,53 @@ await db.exec(`select public.void_order('${lay.id}','Test cancellation')`);
 check('cancelling lay-by returns complete stock to the website as available',(await one(db,`select availability from public.public_items where id='${lay.item.id}'`)).availability==='available');
 await receipt(lay.id,10_000,true,'bank_transfer');
 check('a cancelled lay-by refund retains its history and settles the amount to return',(await balanceFor(lay.id)).received===0);
+
+const revisedLayby = await newAgreement('Lay-by price correction',65_000,'layby');
+const secondLaybyItem = await make('Second article on the lay-by',35_000,0,0);
+await db.exec(`select public.add_order_line('${revisedLayby.id}',null,'${secondLaybyItem.id}')`);
+const revisedLine = await one(db,`select id,unit_code from public.order_lines
+  where order_id='${revisedLayby.id}' and item_id='${revisedLayby.item.id}'`);
+const reviseLaybyPrice = cents => `select public.set_order_line_price('${revisedLayby.id}','${revisedLine.id}',${cents})`;
+await db.exec(reviseLaybyPrice(65_000));
+await db.exec(`select public.save_sale_plan('${revisedLayby.id}','layby',100000,'${dateSA}',2,15,20000,null);
+  select public.issue_invoice('${revisedLayby.id}','proforma','${issuer()}'::jsonb)`);
+await receipt(revisedLayby.id,40_000);
+const originalLayby = await balanceFor(revisedLayby.id);
+const laybyInvoice = await latestDocument(revisedLayby.id);
+await db.exec('set role authenticated');
+check('a confirmed lay-by still rejects a direct total edit',
+  await refuses(db,`update public.orders set sold_total_cents=90000 where id='${revisedLayby.id}'`));
+await db.exec(reviseLaybyPrice(30_000));
+await db.exec(reviseLaybyPrice(30_000));
+const correctedLayby = await balanceFor(revisedLayby.id);
+const revisedInvoice = await latestDocument(revisedLayby.id);
+check('correcting one lay-by unit preserves the other price, payments and dates',
+  correctedLayby.order.status==='draft' && correctedLayby.received===40_000 && correctedLayby.balance===25_000 &&
+  correctedLayby.payments[0].id===originalLayby.payments[0].id &&
+  correctedLayby.order.plan_final_due===originalLayby.order.plan_final_due &&
+  correctedLayby.order.plan_payment_day===originalLayby.order.plan_payment_day &&
+  correctedLayby.order.plan_deposit_cents===originalLayby.order.plan_deposit_cents &&
+  revisedInvoice.d.lines.map(line => line.unit_cents).join() === "30000,35000");
+check('a lay-by price correction issues a new invoice and leaves the previous one unchanged',
+  revisedInvoice.id!==laybyInvoice.id && revisedInvoice.d.balance_cents===25_000 &&
+  (await one(db,`select document d from public.order_invoices where id='${laybyInvoice.id}'`)).d.total_cents===100_000);
+check('retrying the same correction logs it only once',
+  num((await one(db,`select count(*) n from public.activity_log
+    where entity_id='${revisedLayby.id}' and action='price_changed'`)).n)===1);
+check('a price below receipts is refused and leaves the last price and invoice intact',
+  await refuses(db,reviseLaybyPrice(1_000)) &&
+  (await latestDocument(revisedLayby.id)).id===revisedInvoice.id &&
+  num((await one(db,`select agreed_price_cents p from public.order_lines where id='${revisedLine.id}'`)).p)===30_000);
+const documentCount = async () => num((await one(db,`select count(*) n from public.order_invoices where order_id='${revisedLayby.id}'`)).n);
+const beforePaidDocuments = await documentCount();
+await db.exec(reviseLaybyPrice(5_000));
+const closedLayby = await balanceFor(revisedLayby.id);
+check('a total equal to money already received closes the lay-by without another payment or an interim invoice',
+  closedLayby.order.status==='paid' && closedLayby.received===40_000 && closedLayby.balance===0 &&
+  closedLayby.payments.length===1 && await documentCount()===beforePaidDocuments+1 &&
+  (await latestDocument(revisedLayby.id)).d.payment.method==='bank_transfer');
+check('a completed lay-by still refuses price edits',await refuses(db,reviseLaybyPrice(6_000)));
+await db.exec('reset role');
 
 const rental=await newAgreement('18-day hire example',20_000,'hire');
 await db.exec(`update public.orders set hire_start='2026-09-01',hire_end='2026-09-18' where id='${rental.id}'`);

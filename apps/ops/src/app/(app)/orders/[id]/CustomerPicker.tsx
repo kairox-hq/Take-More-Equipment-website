@@ -13,10 +13,11 @@ type Result = { ok: true; notice?: string } | { ok: false; error: string };
 type CreateCustomer = CustomerForm & { source: LeadSource };
 
 export default function CustomerPicker({
-  lead, locked, disabled = false, onAttach, onCreate, onEdit, onDone,
+  lead, locked, canEditDetails = !locked, disabled = false, onAttach, onCreate, onEdit, onDone,
 }: {
   lead: OrderDetail["lead"];
   locked: boolean;
+  canEditDetails?: boolean;
   disabled?: boolean;
   onAttach: (leadId: string | null) => Promise<Result>;
   onCreate: (input: CreateCustomer) => Promise<Result>;
@@ -52,7 +53,8 @@ export default function CustomerPicker({
     }
   };
 
-  if (lead && (mode === "summary" || locked)) {
+  const editing = mode === "edit" && canEditDetails ? lead : null;
+  if (lead && (mode === "summary" || (locked && !editing))) {
     const name = lead.full_name?.trim() || lead.business_name?.trim() || "Customer";
     return <Panel title="2. Customer">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -63,18 +65,17 @@ export default function CustomerPicker({
               .filter(Boolean).join(" · ") || "No contact details"}
           </p>
         </div>
-        {!locked && <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="secondary" disabled={inactive} onClick={() => { setForm(customerForm(lead)); setMode("edit"); }}>
-            Edit details
-          </Button>
-          <Button type="button" variant="ghost" disabled={inactive} onClick={() => setMode("search")}>Change</Button>
+        {(canEditDetails || !locked) && <div className="flex flex-wrap gap-2">
+          {canEditDetails && <Button type="button" variant="secondary" disabled={inactive} onClick={() => { setForm(customerForm(lead)); setMode("edit"); }}>
+            Edit customer details
+          </Button>}
+          {!locked && <Button type="button" variant="ghost" disabled={inactive} onClick={() => setMode("search")}>Change customer</Button>}
         </div>}
       </div>
     </Panel>;
   }
 
-  if (locked) return <Panel title="2. Customer"><p className="text-sm text-muted">No customer recorded.</p></Panel>;
-  const editing = mode === "edit" && lead;
+  if (locked && !editing) return <Panel title="2. Customer"><p className="text-sm text-muted">No customer recorded.</p></Panel>;
   const editingDetails = Boolean(editing) || mode === "create";
   const bind = (key: keyof CustomerForm) => ({
     value: form[key],

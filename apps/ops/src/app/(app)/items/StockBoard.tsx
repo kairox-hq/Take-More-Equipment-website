@@ -7,7 +7,7 @@ import {
   STAGES,
   STATUS_LABELS,
   STATUS_ORDER,
-  rands,
+  paymentAmount,
   type ItemStatus,
 } from "@takemore/core";
 import { STATUS_CLASSES } from "@takemore/ui";
@@ -126,7 +126,7 @@ export default function StockBoard({ items }: { items: ItemRow[] }) {
                                   {item.sku}
                                 </span>
                                 {" · "}
-                                {item.list_price_cents ? rands(item.list_price_cents) : "No price"}
+                                {item.list_price_cents ? paymentAmount(item.list_price_cents) : "No price"}
                               </p>
                             </div>
                             {item.published_at && (

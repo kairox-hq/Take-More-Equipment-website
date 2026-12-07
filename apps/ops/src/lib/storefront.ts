@@ -18,6 +18,9 @@ export function storefrontOrigin(): string {
     : "https://takemoreequipment.co.za";
 }
 
+/** Said once per process, not once per save. */
+let warnedUnconfigured = false;
+
 /**
  * Tell the storefront that stock changed.
  *
@@ -26,14 +29,9 @@ export function storefrontOrigin(): string {
  * photo pings a route handler on the storefront, which drops the relevant cache
  * tags so the next visitor gets the new version.
  *
- * Fire-and-forget on purpose. A worker publishing an item should not wait on
- * another deployment's HTTP round trip, and should certainly not see an error
- * because the storefront was briefly slow — the site self-heals through its own
- * time-based revalidation regardless. Failures are logged, not raised.
+ * Best effort. If the notification fails or times out, the storefront's
+ * scheduled refresh still reads the committed stock data.
  */
-/** Said once per process, not once per save. */
-let warnedUnconfigured = false;
-
 export async function revalidateStorefront(itemId?: string): Promise<void> {
   // Same variable the links use, so a deployment that set only the public one
   // still reaches the storefront rather than silently never pinging it.
@@ -54,7 +52,7 @@ export async function revalidateStorefront(itemId?: string): Promise<void> {
   }
 
   try {
-    await fetch(`${base.replace(/\/$/, "")}/api/revalidate`, {
+    const response = await fetch(`${base.replace(/\/$/, "")}/api/revalidate`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-revalidate-secret": secret },
       body: JSON.stringify({ itemId }),
@@ -62,6 +60,9 @@ export async function revalidateStorefront(itemId?: string): Promise<void> {
       // The storefront's cache is not worth blocking an intake flow on.
       signal: AbortSignal.timeout(4000),
     });
+    if (!response.ok) {
+      console.warn(`Storefront revalidation returned HTTP ${response.status}. The site will refresh on its own timer.`);
+    }
   } catch (error) {
     console.warn("storefront revalidation failed (it will self-heal):", error);
   }

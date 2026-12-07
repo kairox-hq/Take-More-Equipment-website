@@ -69,7 +69,7 @@ export default function QuoteScreen({ quote, lines }: { quote: Quote; lines: Lin
       </ul>
       <p className="mt-2 text-sm font-medium">Total · {rands(total)}</p>
     </Panel>
-    <CustomerPicker lead={quote.lead} locked={closed} disabled={busy} onDone={setResult}
+    <CustomerPicker key={quote.lead?.id ?? "no-customer"} lead={quote.lead} locked={closed} disabled={busy} onDone={setResult}
       onAttach={id => selectQuoteCustomer(quote.id,id)}
       onCreate={input => createQuoteCustomer(quote.id,input)}
       onEdit={(id,input) => editQuoteCustomer(quote.id,id,input)} />

@@ -1,5 +1,6 @@
 import "server-only";
 import { Resend } from "resend";
+import { escapeHtml as escape } from "./html";
 
 /**
  * Sending mail.
@@ -63,13 +64,6 @@ const unsubscribeUrl = (token: string) =>
  */
 const oneClickUnsubscribeUrl = (token: string) =>
   `${STOREFRONT.replace(/\/$/, "")}/api/unsubscribe?token=${token}`;
-
-const escape = (text: string) =>
-  text
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
 
 /** Bare links in a plain-text draft become real links in the HTML version. */
 const linkify = (text: string) =>

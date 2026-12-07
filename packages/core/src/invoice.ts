@@ -106,7 +106,7 @@ export type InvoicePayment = {
 };
 
 /**
- * One issued document, exactly as `order_invoices.document` stores it.
+ * One issued document, with the wording saved at issue.
  *
  * Every field is a copy taken at the moment of issue. Nothing here is a
  * reference to a row that could since have changed — which is the whole point,
@@ -119,6 +119,7 @@ export type InvoiceDocument = {
   due_at: string | null;
   order_code: string;
   issuer: InvoiceIssuer;
+  warranty_notice?: string | null;
   customer: InvoiceCustomer;
   lines: InvoiceLine[];
   /**

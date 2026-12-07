@@ -13,7 +13,7 @@ import type { PublicAvailability, Segment } from "@takemore/core";
  */
 
 export { CONDITION_GRADES as GRADES } from "@takemore/core";
-import { CONDITION_GRADES as GRADES } from "@takemore/core";
+import { CONDITION_GRADES as GRADES, paymentAmount, randsToCents } from "@takemore/core";
 export type Grade = (typeof GRADES)[number];
 
 export const hasAvailableStock = (item: Equipment): boolean =>
@@ -188,16 +188,8 @@ export const PRICE_BANDS = [
 ] as const;
 export type PriceBandId = (typeof PRICE_BANDS)[number]["id"];
 
-/**
- * R42 500.
- *
- * Worth knowing, because it looks like a bug: `toLocaleString("en-ZA")` groups
- * with a NON-BREAKING space, not a comma, so the `.replace(/,/g, " ")` this
- * helper used to carry never matched anything. The nbsp was always what shipped
- * — and it is the better character, because it stops a price wrapping across
- * two lines. Kept deliberately.
- */
-export const rands = (amount: number) => `R${amount.toLocaleString("en-ZA")}`;
+/** Display the exact asking price, keeping the compact format for whole rands. */
+export const rands = (amount: number) => paymentAmount(randsToCents(amount));
 
 /**
  * What the visitor reads where a price goes.

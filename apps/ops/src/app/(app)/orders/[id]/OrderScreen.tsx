@@ -126,7 +126,6 @@ export default function OrderScreen({
   const busy = isPending || switching || adding || pricing || removing !== null;
   const locked = order.status !== "draft" || Boolean(order.plan_confirmed_at);
   const hire = order.kind === "hire";
-  const canEditUnitPrices = !locked && !hire && (order.receipts.length === 0 || Boolean(order.sold_by));
   /**
    * The number of days the hire is priced on, from the SAVED dates — the
    * figures on this screen must agree with what confirm_hire_paid() is about to
@@ -140,6 +139,10 @@ export default function OrderScreen({
 
   const listTotal = lines.reduce((sum, line) => sum + line.list_price_cents, 0);
   const unitPricing = !hire && lines.some(line => line.agreed_price_cents !== null);
+  const activeLayby = order.status === "draft" && order.plan_confirmed_at !== null
+    && order.sale_plan === "layby" && order.purchase_option === "layby" && !hire;
+  const canCorrectLayby = activeLayby && (unitPricing || lines.length === 1 || order.sold_total_cents === listTotal);
+  const canEditUnitPrices = canCorrectLayby || (!locked && !hire && (order.receipts.length === 0 || Boolean(order.sold_by)));
   const unitTotal = unitPricing
     ? lines.reduce((sum, line) => sum + (line.agreed_price_cents ?? line.list_price_cents), 0)
     : null;
@@ -180,7 +183,7 @@ export default function OrderScreen({
     setPricing(true);
     try {
       const result = await saveUnitPrice(order.id, lineId, cents);
-      handled(result.ok ? { ok: true, message: "Unit price saved." } : { ok: false, message: result.error });
+      handled(result.ok ? { ok: true, message: result.notice ?? "Unit price saved." } : { ok: false, message: result.error });
       return result.ok;
     } catch {
       handled({ ok: false, message: "Could not confirm the price. Refresh and try again." });
@@ -287,7 +290,8 @@ export default function OrderScreen({
             <ul className="space-y-2">
               {lines.map((line, index) => {
                 const cost = costByLine.get(line.id);
-                const share = line.sold_price_cents ?? preview?.[index] ?? null;
+                const laybyPrice = canCorrectLayby && lines.length === 1 ? order.sold_total_cents : null;
+                const share = line.sold_price_cents ?? preview?.[index] ?? laybyPrice;
 
                 return (
                   <li
@@ -370,13 +374,14 @@ export default function OrderScreen({
                           )}
                           {!hire && share !== null && (
                             <Figure
-                              label={order.status === "paid" ? "Sold for" : unitPricing ? "Agreed price" : "Will record"}
+                              label={order.status === "paid" ? "Sold for" : unitPricing || activeLayby ? "Agreed price" : "Will record"}
                               value={rands(share)}
                               accent
                             />
                           )}
                         </div>
-                        {canEditUnitPrices && <UnitPriceEditor line={line} disabled={busy}
+                        {canEditUnitPrices && <UnitPriceEditor line={line} openLayby={canCorrectLayby}
+                          startingPrice={line.agreed_price_cents ?? laybyPrice ?? line.list_price_cents} disabled={busy}
                           save={cents => changeUnitPrice(line.id, cents)} />}
                       </div>
                     </div>
@@ -385,6 +390,9 @@ export default function OrderScreen({
               })}
             </ul>
           )}
+          {activeLayby && !canCorrectLayby && <p className="text-xs text-muted">
+            This lay-by has a single agreed total. There is no agreed price for the individual units.
+          </p>}
 
           {lines.length > 0 && (
             <div className="border-t border-white/5 pt-3 flex flex-wrap gap-x-5 gap-y-1 text-[11px] tabular-nums justify-end">
@@ -400,7 +408,8 @@ export default function OrderScreen({
         </div>
       </Panel>
 
-      <CustomerPicker lead={order.lead} locked={locked} disabled={busy} onDone={handled}
+      <CustomerPicker key={order.lead?.id ?? "no-customer"} lead={order.lead} locked={locked}
+        canEditDetails={order.status === "draft"} disabled={busy} onDone={handled}
         onAttach={id => setOrderCustomer(order.id, id)}
         onCreate={input => createOrderCustomer(order.id, input)}
         onEdit={(id, input) => editOrderCustomer(order.id, id, input)} />

@@ -39,8 +39,7 @@ export async function POST(request: NextRequest) {
   // catalogue; here it would only be a way to forget one.
   revalidateTag(STOCK_TAG);
 
-  // The homepage and detail pages render from that tag, but the search index
-  // route has its own CDN cache entry.
+  // Clear any search index response still cached from before it used no-store.
   revalidatePath("/api/catalogue");
 
   return NextResponse.json({ revalidated: true, at: new Date().toISOString() });

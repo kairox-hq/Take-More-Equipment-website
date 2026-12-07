@@ -12,6 +12,7 @@
  * unaffected either way.
  */
 import { assertProductionReady, contact, claims, publishedValue } from "./launch.ts";
+import { rands } from "./equipment.ts";
 
 assertProductionReady();
 
@@ -87,7 +88,7 @@ export const productEnquiry = (item: {
   const headline = item.sku ? `${item.sku} — ${name}` : name;
   const price =
     typeof item.price === "number" && item.price > 0
-      ? `\nR${item.price.toLocaleString("en-ZA")}`
+      ? `\n${rands(item.price)}`
       : "";
 
   if (item.availability === "on_hire") return `Hi Take More, this item is on hire:\n\n${headline}\n${productUrl(item.slug)}\n\nPlease let me know when it is available again.`;

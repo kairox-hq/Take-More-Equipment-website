@@ -103,6 +103,7 @@ export default async function PrintableDocument({ doc, download }: { doc: Invoic
         {/* A data URL decoded before the print dialog opens. */}
         <img src={qr} width={126} height={126} alt="QR code for Take More's Google reviews" /><span>Review Take More on Google</span>
       </div>}
+      {doc.kind === "invoice" && doc.warranty_notice && <p className="mb-2 text-xs">{doc.warranty_notice}</p>}
       <p className="text-xs">{quote ? "No VAT charged." : "Not a VAT vendor, so no VAT is charged and this is not a tax invoice."}</p>
     </footer>
   </main>;

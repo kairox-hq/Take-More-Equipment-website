@@ -35,20 +35,18 @@ export type CatalogueIndex = {
 };
 
 /**
- * The catalogue index, fetched once per page load and shared.
- *
- * The promise is memoised at module scope rather than in state, so opening
- * search, closing it and opening the menu does not fetch three times — and two
- * overlays mounted at once share one request.
+ * Check the catalogue when an overlay opens. Overlapping openings share the
+ * same request, and the next opening can pick up changes from OPS.
  */
-let cached: Promise<CatalogueIndex> | null = null;
+let pending: Promise<CatalogueIndex> | null = null;
 
 const load = () => {
-  cached ??= fetch("/api/catalogue")
+  pending ??= fetch("/api/catalogue", { cache: "no-store" })
     .then((r) => (r.ok ? r.json() : { divisions: [], categories: [], items: [] }))
     // A failed index should degrade to an empty overlay, never a broken page.
-    .catch(() => ({ divisions: [], categories: [], items: [] }));
-  return cached;
+    .catch(() => ({ divisions: [], categories: [], items: [] }))
+    .finally(() => { pending = null; });
+  return pending;
 };
 
 export default function useCatalogueIndex(acrossSegments = false): CatalogueIndex | null {

@@ -25,7 +25,7 @@ export default function UnitInventory({ itemId, units, batchChoices }: {
             Consignment · {unit.batch.code} · {unit.batch.supplier.name}
           </Link> : <span className="text-xs text-muted">Take More stock</span>}
           {order && <Link href={`/orders/${order.id}`} className="text-accent">{order.code}</Link>}
-          {!unit.retired_at && <a href={`/items/${itemId}/label?unit=${unit.id}`} target="_blank" rel="noreferrer" aria-label={`Print label ${unit.code}`} className="ml-auto text-xs text-muted hover:text-accent">Label</a>}
+          {!unit.retired_at && <a href={`/items/${itemId}/label?format=sticker&unit=${unit.id}`} target="_blank" rel="noreferrer" aria-label={`Print price sticker ${unit.code}`} className="ml-auto text-xs text-muted hover:text-accent">Sticker</a>}
         </li>;
       })}</ul>}
     {assignable.length > 0 && <details className="mt-3 pt-3 border-t border-border space-y-3">

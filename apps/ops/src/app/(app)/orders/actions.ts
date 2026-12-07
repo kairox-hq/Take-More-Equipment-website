@@ -93,7 +93,8 @@ async function refreshInvoice(orderId: string): Promise<string | undefined> {
   const issuer = issuerFromEnv();
   if (!issuer.ok) return "Saved. Invoice update is unavailable: " + issuer.error;
   const client = await supabase();
-  const { data: order } = await client.from("orders").select("status,lead_id,purchase_option,kind,hire_start,hire_end,receipts:order_receipts(amount_cents,entry_kind),lines:order_lines(id)").eq("id", orderId).maybeSingle();
+  const { data: order, error: readError } = await client.from("orders").select("status,lead_id,purchase_option,kind,hire_start,hire_end,receipts:order_receipts(amount_cents,entry_kind),lines:order_lines(id)").eq("id", orderId).maybeSingle();
+  if (readError) return "Saved. The invoice could not update: " + humanise(readError.message);
   if (!order || !order.lead_id || !order.lines?.length || !order.purchase_option || order.status === "void" || (order.kind === "hire" && (!order.hire_start || !order.hire_end))) return;
   const received = (order.receipts ?? []).reduce((sum, receipt) => sum + (receipt.entry_kind === "refund" ? -receipt.amount_cents : receipt.amount_cents), 0);
   const { error } = await client.rpc("issue_invoice", { p_order_id: orderId,
@@ -193,12 +194,17 @@ export async function createOrderCustomer(
 export async function editOrderCustomer(orderId: string, leadId: string, input: CustomerForm): Promise<ActionResult> {
   await requireStaff();
   const client = await supabase();
-  const { data, error } = await client.from("orders").select("lead_id").eq("id", orderId).maybeSingle();
+  const { data, error } = await client.from("orders").select("lead_id,status").eq("id", orderId).maybeSingle();
   if (error) return { ok: false, error: humanise(error.message) };
   if (data?.lead_id !== leadId) return { ok: false, error: "The selected customer changed. Refresh the order." };
+  if (data.status !== "draft") return { ok: false, error: "This order is closed. Edit the customer from their profile." };
   const saved = await updateLead(leadId, cleanCustomerDetails(input));
-  if (saved.ok) revalidatePath(`/orders/${orderId}`);
-  return saved;
+  if (!saved.ok) return saved;
+  const documents = await client.from("order_invoices").select("id").eq("order_id", orderId).limit(1);
+  const notice = documents.error ? "Customer saved. The invoice could not be checked."
+    : documents.data?.length ? await refreshInvoice(orderId) : undefined;
+  revalidatePath(`/orders/${orderId}`);
+  return { ok: true, notice };
 }
 
 // ---------------------------------------------------------------------------
@@ -407,6 +413,13 @@ export async function saveUnitPrice(orderId: string, lineId: string, cents: numb
   const client = await supabase();
   const { error } = await client.rpc("set_order_line_price", { p_order_id: orderId, p_line_id: lineId, p_cents: cents });
   if (error) return { ok: false, error: humanise(error.message) };
+  const { data: closed } = await client.from("orders").select("lines:order_lines(item_id)").eq("id", orderId).eq("status", "paid").maybeSingle();
+  if (closed) {
+    const invoiceNote = await refreshInvoice(orderId);
+    await revalidateSale(orderId, closed.lines?.map(line => line.item_id));
+    await revalidateStorefront();
+    return { ok: true, notice: invoiceNote ?? "The recorded payments now cover the corrected total. The order is paid." };
+  }
   await revalidateSale(orderId);
   return { ok: true };
 }

@@ -1,5 +1,5 @@
 import "server-only";
-import { itemSegments, type PublicAvailability } from "@takemore/core";
+import { centsToRands, itemSegments, type PublicAvailability } from "@takemore/core";
 
 import { unstable_cache } from "next/cache";
 import { createPublicClient } from "@takemore/db";
@@ -116,8 +116,8 @@ function toEquipment(row: PublicItemRow, images: string[]): Equipment {
     // entirely when there is no subcategory, and "—" would be noise.
     subcategory: row.subcategory_name ?? undefined,
     // A sold unit shows what it actually went for; everything else shows the ask.
-    price: Math.round(((sold ? row.sale_price_cents : null) ?? row.list_price_cents ?? 0) / 100),
-    retailPrice: row.retail_price_cents ? Math.round(row.retail_price_cents / 100) : undefined,
+    price: centsToRands((sold ? row.sale_price_cents : null) ?? row.list_price_cents ?? 0),
+    retailPrice: row.retail_price_cents ? centsToRands(row.retail_price_cents) : undefined,
     grade: row.condition_grade ?? "B",
     capacity: row.capacity ?? "—",
     power: row.power ?? "—",
@@ -157,7 +157,8 @@ async function fetchStock(): Promise<Equipment[]> {
       "item_id",
       rows.map((r) => r.id)
     )
-    .order("position");
+    .order("position")
+    .order("id");
 
   // A media failure used to be ignored, which cached a whole catalogue of
   // photo-less cards for five minutes. It is a failure like any other.
@@ -209,8 +210,8 @@ function tolerant<A extends unknown[], T>(
   };
 }
 
-// Invalidate pre-segment projections retained by the Data Cache across deploys.
-const cachedStock = unstable_cache(fetchStock, ["stock", "segments-v1", "availability-v1"], {
+// Rebuild projections that still round prices or tie photos by position alone.
+const cachedStock = unstable_cache(fetchStock, ["stock", "segments-v1", "availability-v1", "exact-prices"], {
   tags: [STOCK_TAG],
   revalidate: REVALIDATE_SECONDS,
 });
@@ -353,7 +354,8 @@ export async function getGallery(slug: string): Promise<GalleryMedia[]> {
     .from("public_item_media")
     .select("kind, storage_path, external_url, position")
     .eq("item_id", (item as any).id)
-    .order("position");
+    .order("position")
+    .order("id");
 
   return (media ?? [])
     .map((m: any): GalleryMedia | null => {

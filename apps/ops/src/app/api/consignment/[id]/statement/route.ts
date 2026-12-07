@@ -2,15 +2,9 @@ import { NextResponse } from "next/server";
 import { todaySA } from "@takemore/core";
 import { consignmentBalance, expensePayer, expenseTreatment, getConsignmentReport } from "@/lib/consignment";
 import { currentStaff } from "@/lib/supabase";
+import { encodeCsv } from "@/lib/csv";
 
 export const dynamic = "force-dynamic";
-
-function cell(value: string | number | null): string {
-  if (value === null) return "";
-  if (typeof value === "number") return String(value);
-  const text = /^\s*[=+@-]|^[\t\r\n]/.test(value) ? `'${value}` : value;
-  return `"${text.replaceAll('"', '""')}"`;
-}
 
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   if (!await currentStaff()) return new NextResponse("Not signed in.", { status: 401 });
@@ -35,7 +29,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     [],["Sales cancelled","Order","Selling price reversed (R)","Cancelled on"],
     ...report.cancellations.map(sale => [sale.unit_code,sale.order_code,sale.selling_price_cents/100,sale.voided_at]),
   ];
-  return new NextResponse("\uFEFF" + rows.map(row => row.map(cell).join(",")).join("\r\n"), { headers: {
+  return new NextResponse(encodeCsv(rows), { headers: {
     "Content-Type": "text/csv; charset=utf-8",
     "Content-Disposition": `attachment; filename="consignment-statement-${todaySA()}.csv"`,
     "Cache-Control": "private, no-store",

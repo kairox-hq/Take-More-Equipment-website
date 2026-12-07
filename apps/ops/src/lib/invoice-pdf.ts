@@ -699,6 +699,11 @@ export async function renderInvoicePdf(doc: InvoiceDocument): Promise<Buffer> {
    */
   const footer = `${safe(issuer.legal_name)} · Registration ${safe(issuer.registration_number)} · ${quote ? "No VAT charged." : "Not a VAT vendor, so no VAT is charged and this is not a tax invoice."}`;
   for (const page of pdf.getPages()) {
+    if (doc.kind === "invoice" && doc.warranty_notice) {
+      page.drawText(safe(doc.warranty_notice), {
+        x: MARGIN, y: 43, size: 7, font: fonts.regular, color: SOFT, maxWidth: WIDTH,
+      });
+    }
     page.drawText(footer, {
       x: MARGIN,
       y: 30,

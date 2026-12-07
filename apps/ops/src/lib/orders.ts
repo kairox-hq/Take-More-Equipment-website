@@ -5,6 +5,7 @@ import type {
   SaleTerms,
   OrderReceipt,
   OrderCharges,
+  InvoiceCustomer,
   InvoiceDocument,
   InvoiceKind,
   ItemStatus,
@@ -284,11 +285,8 @@ export async function getOrderEconomics(
 /**
  * One issued document, as the order screen lists it.
  *
- * `document` is deliberately NOT here. Everything the screen shows — the
- * number, the total, when it went out — is a column beside it, and the PDF
- * route reads the jsonb on its own. Selecting it here would ship every
- * invoice's full contents to the browser on every order page load, to read one
- * string off the newest one.
+ * The PDF route reads the full document on its own. The order page compares
+ * just the customer snapshot on the server and sends the browser the result.
  */
 export type OrderInvoiceRow = {
   id: string;
@@ -299,6 +297,11 @@ export type OrderInvoiceRow = {
   balance_cents: number;
   issued_at: string;
   supersedes: string | null;
+  customer_changed: boolean;
+};
+
+type StoredOrderInvoiceRow = Omit<OrderInvoiceRow, "customer_changed"> & {
+  customer_snapshot: InvoiceCustomer | null;
 };
 
 /**
@@ -310,20 +313,20 @@ export type OrderInvoiceRow = {
  * screen has to be able to show the older one — which is the entire reason
  * order_invoices has a `supersedes` column instead of an UPDATE policy.
  */
-export async function getOrderInvoices(orderId: string): Promise<OrderInvoiceRow[]> {
+export async function getOrderInvoices(orderId: string): Promise<StoredOrderInvoiceRow[]> {
   const client = await supabase();
   let result = await client.from("order_invoices")
-    .select("id, kind, number, total_cents, received_cents, balance_cents, issued_at, supersedes")
+    .select("id, kind, number, total_cents, received_cents, balance_cents, issued_at, supersedes, customer_snapshot:document->customer")
     .eq("order_id", orderId).order("issued_at", { ascending: false }).order("number", { ascending: false });
   if (result.error && /received_cents|balance_cents/.test(result.error.message)) {
-    const legacy = await client.from("order_invoices").select("id, kind, number, total_cents, issued_at, supersedes")
+    const legacy = await client.from("order_invoices").select("id, kind, number, total_cents, issued_at, supersedes, customer_snapshot:document->customer")
       .eq("order_id", orderId).order("issued_at", { ascending: false }).order("number", { ascending: false });
     return orEmpty("orders/getOrderInvoices", legacy).map(row => ({ ...row,
       received_cents: row.kind === "invoice" ? row.total_cents : 0,
       balance_cents: row.kind === "invoice" ? 0 : row.total_cents,
-    })) as unknown as OrderInvoiceRow[];
+    })) as unknown as StoredOrderInvoiceRow[];
   }
-  return orEmpty("orders/getOrderInvoices", result) as unknown as OrderInvoiceRow[];
+  return orEmpty("orders/getOrderInvoices", result) as unknown as StoredOrderInvoiceRow[];
 }
 
 /** One document, for the PDF route. Null when RLS or the id says no. */
@@ -333,15 +336,22 @@ export async function getInvoiceDocument(
   const client = await supabase();
   const { data, error } = await client
     .from("order_invoices")
-    .select("document")
+    .select("document,warranty_notice")
     .eq("id", invoiceId)
     .maybeSingle();
 
+  if (error?.code === "42703") {
+    // An older schema can still print its documents during deployment.
+    const legacy = await client.from("order_invoices").select("document").eq("id", invoiceId).maybeSingle();
+    if (!legacy.error) return (legacy.data?.document as InvoiceDocument | undefined) ?? null;
+  }
   if (error) {
     reportError(error, { where: "orders/getInvoiceDocument" });
     throw new Error(error.message);
   }
-  return (data?.document as InvoiceDocument | undefined) ?? null;
+  if (!data) return null;
+  const doc = data.document as InvoiceDocument;
+  return data.warranty_notice && doc.kind === "invoice" ? { ...doc, warranty_notice: data.warranty_notice } : doc;
 }
 
 /** For the orders badge and the dashboard: sales still open on the counter. */
