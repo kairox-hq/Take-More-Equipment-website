@@ -1128,7 +1128,88 @@ check('the batch editor rejects a cancelled agreement',
   await refuses(db,`select public.correct_order_prices('${agreedPair.id}',
     '${JSON.stringify({ [pairIds[0].id]:{before:14_000,cents:15_000} })}',24000,4000)`));
 
+console.log('\nADDING STOCK AFTER A DEPOSIT');
+const extended = await newAgreement('Bundle with a later purchase',50_000,'reservation');
+const originalExtra = await make('Original bundle item',25_000,0,0);
+const appendStock = await make('Extra shelving units',18_000,0,0);
+await db.exec(`update public.items set stock_quantity=3 where id='${appendStock.id}';
+  select public.add_order_line('${extended.id}',null,'${originalExtra.id}');
+  update public.orders set delivery=true,delivery_fee_mode='manual',delivery_address='Example',delivery_fee_cents=5000
+    where id='${extended.id}';
+  select public.save_sale_plan('${extended.id}','reservation',60001,'${dateSA}',null,null,30001,null);
+  select public.issue_invoice('${extended.id}','proforma','${issuer()}'::jsonb)`);
+await receipt(extended.id,30_001);
+await receipt(extended.id,123,false,'cash');
+const beforeAppend = await balanceFor(extended.id);
+const invoiceBeforeAppend = await latestDocument(extended.id);
+const invoicesBeforeAppend = await countInvoices(extended.id);
+const appendUnits = ({ id=extended.id, quantity=2, price=12_501, total=65_001,
+  paid=30_124, count=2, code=null, item=appendStock.id }={}) =>
+  `select public.append_order_units('${id}',${quantity},${price},${total},${paid},${count},
+    ${code ? `'${code}'` : 'null'},${item ? `'${item}'` : 'null'}) result`;
+await db.exec('set role anon');
+check('an anonymous caller cannot append to a sale',await refuses(db,appendUnits()));
+await db.exec("reset role; set request.jwt.claim.sub='00000000-0000-0000-0000-000000000000'; set role authenticated");
+check('an unapproved account cannot append to a sale',await refuses(db,appendUnits()));
+await db.exec(`set request.jwt.claim.sub='${operator}'`);
+check('a confirmed order still rejects the old draft addition endpoint',
+  await refuses(db,`select public.add_order_line('${extended.id}',null,'${appendStock.id}')`));
+check('invalid, stale and unavailable additions have no effects',
+  await refuses(db,appendUnits({price:-1})) && await refuses(db,appendUnits({price:null})) &&
+  await refuses(db,appendUnits({paid:30_001})) && await refuses(db,appendUnits({total:60_001})) &&
+  await refuses(db,appendUnits({quantity:4})) && await countInvoices(extended.id)===invoicesBeforeAppend &&
+  num((await one(db,`select available_quantity n from public.items where id='${appendStock.id}'`)).n)===3);
+const { result: appended } = await one(db,appendUnits());
+const afterAppend = await balanceFor(extended.id);
+const invoiceAfterAppend = await latestDocument(extended.id);
+const extendedLines = async () => all(db,`select id,item_unit_id,agreed_price_cents,sold_price_cents
+  from public.order_lines where order_id='${extended.id}' order by position,id`);
+check('adding two available units preserves the negotiated shares and includes delivery once',
+  appended.units.join()===`${appendStock.sku}.1,${appendStock.sku}.2` &&
+  (await extendedLines()).map(line=>num(line.agreed_price_cents)).join()==='40000,20001,12501,12501' &&
+  afterAppend.balance===59_879 && afterAppend.order.delivery_fee_cents===5_000 &&
+  afterAppend.order.plan_deposit_cents===beforeAppend.order.plan_deposit_cents &&
+  afterAppend.order.plan_final_due===beforeAppend.order.plan_final_due &&
+  JSON.stringify(afterAppend.payments)===JSON.stringify(beforeAppend.payments));
+check('appending issues just one revised invoice and keeps the original document',
+  await countInvoices(extended.id)===invoicesBeforeAppend+1 && invoiceAfterAppend.d.lines.length===4 &&
+  invoiceAfterAppend.d.total_cents===90_003 && invoiceAfterAppend.d.balance_cents===59_879 &&
+  checkInvoiceTotals(invoiceAfterAppend.d)===null &&
+  JSON.stringify((await one(db,`select document d from public.order_invoices where id='${invoiceBeforeAppend.id}'`)).d)
+    ===JSON.stringify(invoiceBeforeAppend.d));
+check('the rest of a partly held listing stays available and the addition is audited once',
+  num((await one(db,`select available_quantity n from public.public_items where id='${appendStock.id}'`)).n)===1 &&
+  num((await one(db,`select count(*) n from public.activity_log where entity_id='${extended.id}' and actor_id='${operator}'
+    and action='updated' and jsonb_array_length(after->'units')=2`)).n)===1);
+check('a duplicate submission is refused even while a unit remains available',await refuses(db,appendUnits()));
+const lastUnit = { quantity:1,price:0,total:90_003,count:4,item:null,code:`${appendStock.sku}.3` };
+await db.exec(appendUnits(lastUnit));
+check('a deliberately free unit reserves exactly that unit and a retry cannot add another',
+  (await extendedLines()).length===5 && (await balanceFor(extended.id)).balance===59_879 &&
+  await refuses(db,appendUnits(lastUnit)) &&
+  (await one(db,`select availability from public.public_items where id='${appendStock.id}'`)).availability==='reserved');
+await db.exec('reset role');
+await receipt(extended.id,59_879);
+check('the final payment settles all units at the agreed prices and closes additions',
+  (await balanceFor(extended.id)).order.status==='paid' &&
+  (await extendedLines()).map(line=>num(line.sold_price_cents)).join()==='40000,20001,12501,12501,0' &&
+  await refuses(db,appendUnits({quantity:1,total:90_003,paid:90_003,count:5})));
+
+const financeExtra = await make('Added installation accessory',5_000,0,0);
+check('cancelled agreements cannot add stock',
+  await refuses(db,appendUnits({id:agreedPair.id,item:financeExtra.id,quantity:1,total:24_000,paid:4_000})));
+await db.exec(appendUnits({id:priceFinance.id,item:financeExtra.id,quantity:1,price:5_000,total:22_000,paid:20_000,count:1}));
+check('Rental Finance preserves the accepted installation and holds the new stock off the storefront',
+  (await balanceFor(priceFinance.id)).balance===7_000 &&
+  !(await one(db,`select id from public.public_items where id='${financeExtra.id}'`)));
+await db.exec(`select public.void_order('${priceFinance.id}','Test cancellation')`);
+check('cancelling the enlarged agreement releases the extra unit and keeps its receipt',
+  (await one(db,`select availability from public.public_items where id='${financeExtra.id}'`)).availability==='available' &&
+  (await balanceFor(priceFinance.id)).received===20_000);
+
 const rental=await newAgreement('18-day hire example',20_000,'hire');
+check('a hire cannot use the sale agreement action to add stock',
+  await refuses(db,appendUnits({id:rental.id,item:financeExtra.id,quantity:1,total:20_000,paid:0,count:1})));
 await db.exec(`update public.orders set hire_start='2026-09-01',hire_end='2026-09-18' where id='${rental.id}'`);
 await db.exec(`select public.issue_invoice('${rental.id}','proforma','${issuer()}'::jsonb)`);
 currentDoc=await latestDocument(rental.id);

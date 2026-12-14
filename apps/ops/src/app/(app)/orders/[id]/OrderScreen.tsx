@@ -94,6 +94,7 @@ export default function OrderScreen({
   const [removing, setRemoving] = useState<string | null>(null);
   const [switching, setSwitching] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [showAppend, setShowAppend] = useState(false);
   const [pricing, setPricing] = useState(false);
   const [correcting, setCorrecting] = useState<number | null>(null);
   /** Hire dates typed but not yet saved. The pay button waits for them. */
@@ -150,6 +151,7 @@ export default function OrderScreen({
     : null;
   const chargedTotal = (hire && order.status === "draft" ? hireTotal : order.sold_total_cents ?? listTotal) + orderChargesCents(order);
   const balance = planBalance(order, chargedTotal, order.receipts);
+  const canAppend = canCorrect && lines.length > 0 && order.charged_total_cents !== null;
   const retailTotal = lines.reduce((sum, line) => sum + (line.retail_price_cents ?? 0), 0);
   const costTotal = showCosts ? (economics?.cost_total_cents ?? 0) : null;
 
@@ -282,7 +284,14 @@ export default function OrderScreen({
         }
       >
         <div className="space-y-3">
-          {!locked && <ProductPicker orderId={order.id} onAdd={ref => addLine(order.id, ref)} disabled={busy} onBusy={setAdding} onDone={handled} />}
+          {canAppend && <Button type="button" variant="secondary" aria-expanded={showAppend}
+            disabled={busy || chargesDirty || deliveryDirty} onClick={() => setShowAppend(open => !open)}>
+            {showAppend ? "Close item search" : "Add items"}
+          </Button>}
+          {(!locked || (canAppend && showAppend)) && <ProductPicker orderId={order.id}
+            amendment={canAppend ? { total: chargedTotal, received: balance.received, lineCount: lines.length } : undefined}
+            onAdd={(ref, change) => addLine(order.id, ref, change)}
+            disabled={busy || (canAppend && (chargesDirty || deliveryDirty))} onBusy={setAdding} onDone={handled} />}
 
           {lines.length === 0 ? (
             <p className="text-sm font-light text-muted py-6 text-center">

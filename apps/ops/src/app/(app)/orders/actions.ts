@@ -211,6 +211,9 @@ export async function editOrderCustomer(orderId: string, leadId: string, input: 
 // The machines
 // ---------------------------------------------------------------------------
 
+export type OrderAppendPreview = { total: number; received: number; lineCount: number };
+type OrderAppendInput = OrderAppendPreview & { unitCents: number };
+
 /**
  * Add a machine by the code somebody typed, or by the row they clicked.
  *
@@ -220,19 +223,35 @@ export async function editOrderCustomer(orderId: string, leadId: string, input: 
  */
 export async function addLine(
   orderId: string,
-  ref: { code?: string; itemId?: string; quantity?: number }
+  ref: { code?: string; itemId?: string; quantity?: number },
+  append?: OrderAppendInput
 ): Promise<ActionResult> {
   await requireStaff();
-  if (!Number.isInteger(ref.quantity ?? 1) || (ref.quantity ?? 1) < 1 || (ref.quantity ?? 1) > 10000)
+  const quantity = ref.quantity ?? 1;
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 10000)
     return { ok: false, error: "Choose a whole quantity between 1 and 10000." };
+  if (append && (!Number.isSafeInteger(append.unitCents) || append.unitCents < 0 || append.unitCents > 9999999999 ||
+      !Number.isSafeInteger(append.total + append.unitCents * quantity) || !Number.isSafeInteger(append.total) ||
+      !Number.isSafeInteger(append.received) || !Number.isInteger(append.lineCount) || append.lineCount < 1)) {
+    return { ok: false, error: "Enter a valid selling price and check the order total." };
+  }
   const client = await supabase();
 
-  const { data, error } = await client.rpc("add_order_line", {
+  const stock = {
     p_order_id: orderId,
     p_code: ref.code,
     p_item_id: ref.itemId,
-    p_quantity: ref.quantity ?? 1,
-  });
+    p_quantity: quantity,
+  };
+  const { data, error } = append
+    ? await client.rpc("append_order_units", {
+        ...stock,
+        p_unit_price: append.unitCents,
+        p_expected_total: append.total,
+        p_expected_received: append.received,
+        p_expected_count: append.lineCount,
+      })
+    : await client.rpc("add_order_line", stock);
 
   if (error) return { ok: false, error: humanise(error.message) };
 
@@ -244,7 +263,8 @@ export async function addLine(
   if (added?.item_id) await revalidateStorefront(added.item_id);
   await revalidateSale(orderId, added?.item_id ? [added.item_id] : []);
 
-  return { ok: true, notice: added?.units?.length ? `${added.units.join(", ")} added and held.` : undefined };
+  const held = added?.units?.length ? `${added.units.join(", ")} added and held.` : undefined;
+  return { ok: true, notice: append && held ? `${held} The balance has been updated.` : held };
 }
 
 /**

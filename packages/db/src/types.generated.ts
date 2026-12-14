@@ -2481,6 +2481,19 @@ export type Database = {
         }
         Returns: Json
       }
+      append_order_units: {
+        Args: {
+          p_code?: string
+          p_expected_count: number
+          p_expected_received: number
+          p_expected_total: number
+          p_item_id?: string
+          p_order_id: string
+          p_quantity: number
+          p_unit_price: number
+        }
+        Returns: Json
+      }
       capture_lead: {
         Args: {
           p_budget_max_cents?: number

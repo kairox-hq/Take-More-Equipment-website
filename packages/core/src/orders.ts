@@ -2,7 +2,13 @@
  * Orders — the words, and the one calculation the screen has to do twice.
  */
 
-import type { Cents } from "./money.ts";
+import { randsToCents, type Cents } from "./money.ts";
+
+/** An agreed unit price is stored to the cent and can be zero. */
+export function parseOrderUnitPrice(text: string): Cents | null {
+  const amount = text.trim().replace(",", ".");
+  return /^\d{1,8}(\.\d{1,2})?$/.test(amount) ? randsToCents(Number(amount)) : null;
+}
 
 export const ORDER_STATUSES = ["draft", "paid", "void"] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];

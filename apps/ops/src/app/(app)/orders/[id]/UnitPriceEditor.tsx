@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Button, Field, Input, RandInput } from "@takemore/ui";
-import { centsToRands, randsExact as rands, randsToCents } from "@takemore/core";
+import { centsToRands, parseOrderUnitPrice, randsExact as rands } from "@takemore/core";
 import type { OrderLineRow } from "@/lib/orders";
 import { correctOrderPrices } from "../actions";
 
@@ -42,11 +42,6 @@ export default function UnitPriceEditor({ line, disabled, save }: {
   </form>;
 }
 
-function parsePrice(text: string) {
-  const amount = text.trim().replace(",", ".");
-  return /^\d{1,8}(\.\d{1,2})?$/.test(amount) ? randsToCents(Number(amount)) : null;
-}
-
 export function PriceCorrectionDialog({ orderId, lines, prices, allocated, focusIndex, total, received, onDismiss, onSaved }: {
   orderId: string;
   lines: OrderLineRow[];
@@ -71,7 +66,7 @@ export function PriceCorrectionDialog({ orderId, lines, prices, allocated, focus
     return () => modal.close();
   }, [focusIndex]);
 
-  const cents = values.map(parsePrice);
+  const cents = values.map(parseOrderUnitPrice);
   const charges = total - prices.reduce((sum, price) => sum + price, 0);
   const changes: Record<string, { before: number; cents: number }> = {};
   let revised = total;
