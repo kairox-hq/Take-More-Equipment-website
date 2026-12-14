@@ -110,7 +110,9 @@ export const allocateSoldTotal = (
       // so no rounding to be wrong about.
       alloc = soldTotalCents - running;
     } else if (listSum > 0) {
-      alloc = Math.floor((soldTotalCents * listPriceCents[i]) / listSum);
+      // The product can exceed the safe integer range even when each price
+      // is exact. Match the database's numeric division down to the cent.
+      alloc = Number((BigInt(soldTotalCents) * BigInt(listPriceCents[i])) / BigInt(listSum));
     } else {
       // Nothing on the order had a price yet. Splitting evenly beats refusing:
       // it is a legitimate state, and the salesperson has already agreed a

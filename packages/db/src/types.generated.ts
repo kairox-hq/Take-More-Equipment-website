@@ -2439,6 +2439,10 @@ export type Database = {
         Args: { p_interest_id: string; p_tag_ids: string[] }
         Returns: undefined
       }
+      correct_order_prices: {
+        Args: { p_changes: Json; p_expected_received: number; p_expected_total: number; p_order_id: string }
+        Returns: undefined
+      }
       set_order_line_price: {
         Args: { p_order_id: string; p_line_id: string; p_cents: number | null }
         Returns: undefined

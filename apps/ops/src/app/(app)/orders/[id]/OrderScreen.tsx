@@ -42,7 +42,7 @@ import PaymentPanel from "./PaymentPanel";
 import PaymentLedger from "./PaymentLedger";
 import NotesPanel from "./NotesPanel";
 import InvoicePanel from "./InvoicePanel";
-import UnitPriceEditor from "./UnitPriceEditor";
+import UnitPriceEditor, { PriceCorrectionDialog } from "./UnitPriceEditor";
 import { addLine, createOrderCustomer, editOrderCustomer, setOrderCustomer, setOrderPrivateNotes, saveUnitPrice, removeLine, choosePurchaseOption, discardOrder } from "../actions";
 
 const STATUS_CHROME: Record<OrderStatus, string> = {
@@ -95,6 +95,7 @@ export default function OrderScreen({
   const [switching, setSwitching] = useState(false);
   const [adding, setAdding] = useState(false);
   const [pricing, setPricing] = useState(false);
+  const [correcting, setCorrecting] = useState<number | null>(null);
   /** Hire dates typed but not yet saved. The pay button waits for them. */
   const [planDirty, setPlanDirty] = useState(false);
   const [chargesDirty, setChargesDirty] = useState(false);
@@ -139,10 +140,11 @@ export default function OrderScreen({
 
   const listTotal = lines.reduce((sum, line) => sum + line.list_price_cents, 0);
   const unitPricing = !hire && lines.some(line => line.agreed_price_cents !== null);
-  const activeLayby = order.status === "draft" && order.plan_confirmed_at !== null
-    && order.sale_plan === "layby" && order.purchase_option === "layby" && !hire;
-  const canCorrectLayby = activeLayby && (unitPricing || lines.length === 1 || order.sold_total_cents === listTotal);
-  const canEditUnitPrices = canCorrectLayby || (!locked && !hire && (order.receipts.length === 0 || Boolean(order.sold_by)));
+  const canCorrect = order.status === "draft" && !hire && Boolean(order.plan_confirmed_at)
+    && order.sale_plan === order.purchase_option && (order.sale_plan === "reservation"
+      || order.sale_plan === "layby" || order.sale_plan === "asset_finance");
+  const allocated = canCorrect && !unitPricing && lines.length > 1 && order.sold_total_cents !== listTotal;
+  const canEditUnitPrices = !locked && !hire && (order.receipts.length === 0 || Boolean(order.sold_by));
   const unitTotal = unitPricing
     ? lines.reduce((sum, line) => sum + (line.agreed_price_cents ?? line.list_price_cents), 0)
     : null;
@@ -162,7 +164,7 @@ export default function OrderScreen({
    */
   const preview =
     unitPricing ? lines.map(line => line.agreed_price_cents ?? line.list_price_cents) :
-    !locked && !hire && order.sold_total_cents
+    (!locked || canCorrect) && !hire && order.sold_total_cents
       ? allocateSoldTotal(
           order.sold_total_cents,
           lines.map((l) => l.list_price_cents)
@@ -290,8 +292,7 @@ export default function OrderScreen({
             <ul className="space-y-2">
               {lines.map((line, index) => {
                 const cost = costByLine.get(line.id);
-                const laybyPrice = canCorrectLayby && lines.length === 1 ? order.sold_total_cents : null;
-                const share = line.sold_price_cents ?? preview?.[index] ?? laybyPrice;
+                const share = line.sold_price_cents ?? preview?.[index] ?? null;
 
                 return (
                   <li
@@ -374,14 +375,20 @@ export default function OrderScreen({
                           )}
                           {!hire && share !== null && (
                             <Figure
-                              label={order.status === "paid" ? "Sold for" : unitPricing || activeLayby ? "Agreed price" : "Will record"}
+                              label={order.status === "paid" ? "Sold for" : allocated ? "Share of total" : unitPricing || canCorrect ? "Agreed price" : "Will record"}
                               value={rands(share)}
                               accent
                             />
                           )}
                         </div>
-                        {canEditUnitPrices && <UnitPriceEditor line={line} openLayby={canCorrectLayby}
-                          startingPrice={line.agreed_price_cents ?? laybyPrice ?? line.list_price_cents} disabled={busy}
+                        {canCorrect && preview && <button type="button"
+                          className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-accent/30 px-2.5 py-1.5 text-xs font-medium text-accent hover:bg-accent/10 disabled:opacity-40"
+                          disabled={busy || chargesDirty || deliveryDirty}
+                          aria-label={`Correct selling price for ${line.unit_code}`} onClick={() => setCorrecting(index)}>
+                          <iconify-icon icon="solar:pen-linear" width="14" height="14" noobserver="" />
+                          Correct selling price
+                        </button>}
+                        {canEditUnitPrices && <UnitPriceEditor line={line} disabled={busy}
                           save={cents => changeUnitPrice(line.id, cents)} />}
                       </div>
                     </div>
@@ -390,9 +397,14 @@ export default function OrderScreen({
               })}
             </ul>
           )}
-          {activeLayby && !canCorrectLayby && <p className="text-xs text-muted">
-            This lay-by has a single agreed total. There is no agreed price for the individual units.
-          </p>}
+          {canCorrect && preview && correcting !== null && <PriceCorrectionDialog
+            key={`${order.id}:${chargedTotal}:${balance.received}:${preview.join(",")}`}
+            orderId={order.id} lines={lines} prices={preview} allocated={allocated} focusIndex={correcting}
+            total={chargedTotal} received={balance.received} onDismiss={() => setCorrecting(null)}
+            onSaved={message => {
+              setCorrecting(null);
+              handled({ ok: true, message });
+            }} />}
 
           {lines.length > 0 && (
             <div className="border-t border-white/5 pt-3 flex flex-wrap gap-x-5 gap-y-1 text-[11px] tabular-nums justify-end">

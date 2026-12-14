@@ -39,6 +39,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  allocateSoldTotal,
   planBalance,
   paymentAmount,
   checkInvoiceTotals,
@@ -1009,6 +1010,123 @@ check('a total equal to money already received closes the lay-by without another
   (await latestDocument(revisedLayby.id)).d.payment.method==='bank_transfer');
 check('a completed lay-by still refuses price edits',await refuses(db,reviseLaybyPrice(6_000)));
 await db.exec('reset role');
+
+console.log('\nPRICE CORRECTIONS AFTER A DEPOSIT');
+check('large line prices keep exact cents even when the intermediate product exceeds 2^53',
+  allocateSoldTotal(600_000_006,[500_000_015,100_000_003]).join()==='500000005,100000001');
+const bundle = await newAgreement('Reserved package',50_000,'reservation');
+for (const price of [20_000,14_000,10_000,6_000]) {
+  const item = await make('Package unit',price,0,0);
+  await db.exec(`select public.add_order_line('${bundle.id}',null,'${item.id}')`);
+}
+await db.exec(`select public.save_sale_plan('${bundle.id}','reservation',80003,'${dateSA}',null,null,40002,null);
+  select public.issue_invoice('${bundle.id}','proforma','${issuer()}'::jsonb)`);
+await receipt(bundle.id,40_002);
+const packageLines = () => all(db,`select id,item_unit_id,list_price_cents,agreed_price_cents,sold_price_cents
+  from public.order_lines where order_id='${bundle.id}' order by position,id`);
+const originalLines = await packageLines();
+const shares = allocateSoldTotal(80_003,originalLines.map(l=>num(l.list_price_cents)));
+const [firstId,secondId] = originalLines.map(l=>l.id);
+const correctBundle = (changes,total=80_003,received=46_002) =>
+  `select public.correct_order_prices('${bundle.id}','${JSON.stringify(changes)}',${total},${received})`;
+const edits = { [firstId]:{before:shares[0],cents:1_000}, [secondId]:{before:shares[1],cents:30_000} };
+await receipt(bundle.id,6_000,false,'cash');
+const prior = await balanceFor(bundle.id);
+const priorInvoice = await latestDocument(bundle.id);
+const countInvoices = async id => num((await one(db,`select count(*) n from public.order_invoices where order_id='${id}'`)).n);
+const priorCount = await countInvoices(bundle.id);
+await db.exec('set role anon');
+check('anonymous callers cannot correct a sale',await refuses(db,correctBundle(edits)));
+await db.exec('reset role');
+const operator = (await one(db,'select auth.uid() id')).id;
+await db.exec("set request.jwt.claim.sub='00000000-0000-0000-0000-000000000000'; set role authenticated");
+check('unapproved users cannot correct a sale',await refuses(db,correctBundle(edits)));
+await db.exec(`set request.jwt.claim.sub='${operator}'`);
+check('a newly received payment or changed price invalidates the preview',
+  await refuses(db,correctBundle(edits,80_003,40_002)) &&
+  await refuses(db,correctBundle({[firstId]:{cents:50_000}})) &&
+  await refuses(db,correctBundle({[firstId]:{before:40_000,cents:50_000}})));
+check('an outdated draft editor cannot settle a newly confirmed reservation',
+  await refuses(db,`select public.set_order_line_price('${bundle.id}','${firstId}',6000)`));
+check('the entire edit fails for another order’s unit or an invalid price',
+  await refuses(db,correctBundle({...edits,[revisedLine.id]:{cents:5_000}})) &&
+  await refuses(db,correctBundle({[firstId]:{before:shares[0],cents:-1}})) &&
+  await refuses(db,correctBundle({[firstId]:{before:shares[0],cents:12.5}})) &&
+  await refuses(db,correctBundle({[firstId]:{before:shares[0],cents:10_000_000_000}})));
+check('staff cannot alter a confirmed reservation directly',
+  await refuses(db,`update public.orders set sold_total_cents=60000 where id='${bundle.id}'`) &&
+  await refuses(db,`update public.order_lines set agreed_price_cents=60000 where id='${firstId}'`));
+check('dropping below payments rolls back the entire correction and invoice',
+  await refuses(db,correctBundle({[firstId]:edits[firstId]})) &&
+  (await packageLines()).every(l=>l.agreed_price_cents===null) && await countInvoices(bundle.id)===priorCount);
+await db.exec(correctBundle(edits));
+const revised = await balanceFor(bundle.id);
+const correctedInvoice = await latestDocument(bundle.id);
+const finalPrices = [1_000,30_000,11_200,8_000,4_802];
+check('five discounted units change in one step, keeping the other shares to the cent',
+  (await packageLines()).every((l,i)=>num(l.agreed_price_cents)===finalPrices[i] && l.item_unit_id===originalLines[i].item_unit_id) &&
+  revised.order.status==='draft' && revised.balance===9_000 && revised.received===46_002 &&
+  revised.order.plan_deposit_cents===prior.order.plan_deposit_cents && revised.order.plan_final_due===prior.order.plan_final_due &&
+  JSON.stringify(revised.payments)===JSON.stringify(prior.payments));
+check('the correction issues just one new invoice and preserves the prior document',
+  await countInvoices(bundle.id)===priorCount+1 && correctedInvoice.d.lines.map(l=>l.unit_cents).join()===finalPrices.join() &&
+  correctedInvoice.d.balance_cents===9_000 && correctedInvoice.d.received_cents===46_002 && checkInvoiceTotals(correctedInvoice.d)===null &&
+  JSON.stringify((await one(db,`select document d from public.order_invoices where id='${priorInvoice.id}'`)).d)===JSON.stringify(priorInvoice.d));
+check('only edited prices are logged with the staff member and original shares',
+  num((await one(db,`select count(*) n from public.activity_log where entity_id='${bundle.id}'
+    and actor_id='${operator}' and action='price_changed' and (before->>'price_cents')::int in (40001,16000)`)).n)===2);
+check('a stale batch cannot overwrite newer prices',await refuses(db,correctBundle(edits)));
+await db.exec(correctBundle({[secondId]:{before:30_000,cents:21_000}},55_002));
+const paidPackage = await balanceFor(bundle.id);
+check('a correction to the amount paid closes a reservation without inventing a payment',
+  paidPackage.order.status==='paid' && paidPackage.balance===0 && paidPackage.payments.length===2 &&
+  (await packageLines()).map(l=>num(l.sold_price_cents)).join()==='1000,21000,11200,8000,4802' &&
+  await countInvoices(bundle.id)===priorCount+2 && (await latestDocument(bundle.id)).d.balance_cents===0);
+check('paid and cancelled agreements stay closed',
+  await refuses(db,correctBundle({[firstId]:{before:1_000,cents:5_000}},46_002)) &&
+  await refuses(db,`select public.set_order_line_price('${lay.id}',(select id from public.order_lines where order_id='${lay.id}'),100)`));
+await db.exec('reset role');
+
+const singlePrice = await newAgreement('Single discounted item',50_000,'reservation');
+await db.exec(`update public.orders set delivery=true,delivery_fee_mode='manual',delivery_address='Example',delivery_fee_cents=1000
+  where id='${singlePrice.id}';
+  select public.save_sale_plan('${singlePrice.id}','reservation',40000,'${dateSA}',null,null,20000,null)`);
+await receipt(singlePrice.id,20_000);
+const setSinglePrice = (id,before,cents,total) => db.exec(`select public.correct_order_prices('${id}',
+  jsonb_build_object((select id from public.order_lines where order_id='${id}'),
+    jsonb_build_object('before',${before},'cents',${cents})),${total},20000)`);
+await setSinglePrice(singlePrice.id,40_000,50_000,41_000);
+check('restoring the asking price of a discounted single item keeps manual delivery',
+  (await balanceFor(singlePrice.id)).balance===31_000);
+await setSinglePrice(singlePrice.id,50_000,19_000,51_000);
+check('delivery is included when checking if the new total covers the deposit',
+  (await balanceFor(singlePrice.id)).order.status==='paid');
+const priceFinance = await newAgreement('Financed equipment',45_000,'asset_finance');
+await installation(priceFinance.id,7_000,true);
+await db.exec(`select public.save_sale_plan('${priceFinance.id}','asset_finance',45000,'${dateSA}',null,null,20000,'${dateSA}')`);
+await receipt(priceFinance.id,20_000);
+await setSinglePrice(priceFinance.id,45_000,15_000,52_000);
+check('an accepted installation stays in the corrected total and balance',
+  (await balanceFor(priceFinance.id)).balance===2_000);
+
+const agreedPair = await newAgreement('Lay-by package',20_000,'layby');
+const partner = await make('Paired equipment',10_000,0,0);
+await db.exec(`select public.add_order_line('${agreedPair.id}',null,'${partner.id}');
+  select public.save_sale_plan('${agreedPair.id}','layby',24000,'${dateSA}',2,15,4000,null);
+  select public.issue_invoice('${agreedPair.id}','proforma','${issuer()}'::jsonb)`);
+await receipt(agreedPair.id,4_000);
+const pairIds = await all(db,`select id from public.order_lines where order_id='${agreedPair.id}' order by position,id`);
+const newSplit = { [pairIds[0].id]:{before:16_000,cents:14_000}, [pairIds[1].id]:{before:8_000,cents:10_000} };
+const oldPairInvoice = await latestDocument(agreedPair.id);
+await db.exec(`select public.correct_order_prices('${agreedPair.id}','${JSON.stringify(newSplit)}',24000,4000)`);
+const newPairInvoice = await latestDocument(agreedPair.id);
+check('a discounted lay-by can redistribute prices without changing the total, instalments or receipt',
+  newPairInvoice.id!==oldPairInvoice.id && newPairInvoice.d.lines.map(l=>l.unit_cents).join()==='14000,10000' &&
+  newPairInvoice.d.balance_cents===20_000 && (await balanceFor(agreedPair.id)).monthly===10_000);
+await db.exec(`select public.void_order('${agreedPair.id}','Test cancellation')`);
+check('the batch editor rejects a cancelled agreement',
+  await refuses(db,`select public.correct_order_prices('${agreedPair.id}',
+    '${JSON.stringify({ [pairIds[0].id]:{before:14_000,cents:15_000} })}',24000,4000)`));
 
 const rental=await newAgreement('18-day hire example',20_000,'hire');
 await db.exec(`update public.orders set hire_start='2026-09-01',hire_end='2026-09-18' where id='${rental.id}'`);

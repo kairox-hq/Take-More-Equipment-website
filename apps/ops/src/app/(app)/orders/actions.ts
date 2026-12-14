@@ -413,6 +413,32 @@ export async function saveUnitPrice(orderId: string, lineId: string, cents: numb
   const client = await supabase();
   const { error } = await client.rpc("set_order_line_price", { p_order_id: orderId, p_line_id: lineId, p_cents: cents });
   if (error) return { ok: false, error: humanise(error.message) };
+  return afterPriceChange(orderId);
+}
+
+export async function correctOrderPrices(
+  orderId: string,
+  changes: Record<string, { before: number; cents: number }>,
+  total: number,
+  received: number
+): Promise<ActionResult> {
+  await requireStaff();
+  if (!Number.isSafeInteger(total) || !Number.isSafeInteger(received) || !changes ||
+      !Object.keys(changes).length || Object.values(changes).some(change =>
+        !Number.isSafeInteger(change?.before) || !Number.isSafeInteger(change?.cents) ||
+        change.cents < 0 || change.cents > 9999999999)) {
+    return { ok: false, error: "Enter a valid selling price for each unit." };
+  }
+  const client = await supabase();
+  const { error } = await client.rpc("correct_order_prices", {
+    p_order_id: orderId, p_changes: changes, p_expected_total: total, p_expected_received: received,
+  });
+  if (error) return { ok: false, error: humanise(error.message) };
+  return afterPriceChange(orderId);
+}
+
+async function afterPriceChange(orderId: string): Promise<ActionResult> {
+  const client = await supabase();
   const { data: closed } = await client.from("orders").select("lines:order_lines(item_id)").eq("id", orderId).eq("status", "paid").maybeSingle();
   if (closed) {
     const invoiceNote = await refreshInvoice(orderId);
