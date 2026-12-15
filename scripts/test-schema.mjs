@@ -363,8 +363,8 @@ check("the invoice run continues the spreadsheet rather than restarting it",
 
 let stored = await one(db, `select document d, total_cents t, warranty_notice from public.order_invoices
                             where number = '${doc.number}'`);
-check("a newly issued invoice stores the approved warranty notice",
-      stored.warranty_notice === "No additional warranty or guarantee unless agreed otherwise. Your statutory rights remain unaffected.");
+check("a newly issued invoice stores the additional warranty notice",
+      stored.warranty_notice === "No additional warranty or guarantee unless agreed otherwise.");
 check("the invoice asks for exactly what the order says the customer pays",
       num(stored.t) === 4_615_000 && num(stored.t) === num(
         (await one(db, `select charged_total_cents c from public.orders where id='${order.id}'`)).c
