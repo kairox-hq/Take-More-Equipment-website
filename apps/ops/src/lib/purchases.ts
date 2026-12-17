@@ -49,17 +49,18 @@ async function purchaseUnits(client: PurchaseClient, id: string) {
 }
 
 export async function purchaseDetail(client: PurchaseClient, id: string) {
-  const [{ data: batch, error }, lines, units, payments, documents, forms, history, people] = await Promise.all([
+  const [{ data: batch, error }, lines, units, payments, documents, forms, history, people, latest] = await Promise.all([
     client.from("purchases").select("*").eq("id", id).maybeSingle(),
-    client.from("purchase_lines").select("*").eq("purchase_id", id).order("created_at").order("id"),
+    client.from("purchase_lines").select("*").eq("purchase_id", id).order("form_line_number"),
     purchaseUnits(client, id),
     client.from("purchase_payments").select("*").eq("purchase_id", id).order("paid_at").order("id"),
     client.from("purchase_documents").select("*").eq("purchase_id", id).order("created_at"),
     client.from("purchase_forms").select("id, revision, issued_at").eq("purchase_id", id).order("revision", { ascending: false }),
     client.from("purchase_audit").select("*").eq("purchase_id", id).order("happened_at", { ascending: false }).limit(75),
     client.from("staff_profiles").select("user_id, full_name, active").not("approved_at", "is", null).order("full_name"),
+    client.from("purchase_forms").select("snapshot").eq("purchase_id", id).order("revision", { ascending: false }).limit(1).maybeSingle(),
   ]);
-  if (error || [lines, payments, documents, forms, history, people].some(result => result.error)) {
+  if (error || [lines, payments, documents, forms, history, people, latest].some(result => result.error)) {
     throw new Error("Could not read the purchase.");
   }
   if (!batch) return null;
@@ -70,6 +71,7 @@ export async function purchaseDetail(client: PurchaseClient, id: string) {
     payments: payments.data ?? [],
     documents: documents.data ?? [],
     forms: forms.data ?? [],
+    latest: latest.data?.snapshot,
     history: history.data ?? [],
     staff: people.data ?? [],
   };

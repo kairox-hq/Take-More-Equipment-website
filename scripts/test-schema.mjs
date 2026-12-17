@@ -2011,6 +2011,96 @@ await purchaseDb.query("select public.set_purchase_access($1,false)", [purchaseS
 await becomePurchaseUser(purchaseStaff);
 check("revocation immediately removes access from an existing session", !(await one(purchaseDb,
   "select public.can_access_purchases() access")).access);
+await purchaseDb.exec("reset role");
+await purchaseDb.exec(`insert into app.purchase_visit_letterhead(legal_name, registration_number, telephone, physical_address)
+  values ('Sample Business (Pty) Ltd', 'TEST-REGISTRATION', '0800000000', '2 Sample Street')`);
+await becomePurchaseUser(purchaseOwner);
+const visitDetails = {
+  identity_checked_by: "Sample Verifier", identity_matched: true, identity_other: "Original test document",
+  seller_capacity: "representative", authority_details: "Letter of authority on file",
+  ownership_notes: "Sample provenance and disclosure", balance_due_on: "2026-02-03",
+  agreed_terms: "Sample agreed terms", signed_at: "2026-01-02T11:00:00Z", seller_received_copy: true
+};
+const saveVisit = (batch, changes) => purchaseDb.query("select public.save_purchase($1,$2::jsonb,true)",
+  [batch, JSON.stringify({ ...inputPurchase, identity_check: "other", visit_details: visitDetails, ...changes })]);
+await saveVisit(batchId, {});
+check("the visit records who verified identity and the seller's authority and terms", (await one(purchaseDb,
+  "select visit_details from public.purchases where id=$1", [batchId])).visit_details.authority_details === visitDetails.authority_details);
+check("other original identity verification requires a description", await rejectsPurchase(
+  "select public.save_purchase($1,$2::jsonb,true)",
+  [batchId, JSON.stringify({ ...inputPurchase, identity_check: "other", visit_details: { identity_matched: true } })]
+));
+const visitReceipt = crypto.randomUUID();
+await purchaseDb.query("select public.record_purchase_payment($1, $2, $3::jsonb)", [
+  visitReceipt, batchId, JSON.stringify({ amount_cents: 5500, paid_at: "2026-01-03T09:00:00Z", method: "cash", reference: "Second test payment" }),
+]);
+const issueVisit = (purchase, payments) => one(purchaseDb, "select public.issue_visit_purchase_form($1,$2::uuid[]) id",
+  [purchase, payments]);
+const { id: firstVisit } = await issueVisit(batchId, [visitReceipt]);
+const visitForm = (await one(purchaseDb, "select snapshot from public.purchase_forms where id=$1", [firstVisit])).snapshot;
+check("Paid now acknowledges the selected payment and balance includes all recorded payments",
+  visitForm.paid_now_cents === 5500 && visitForm.balance_cents === 104500 &&
+  visitForm.payments.length === 1 && visitForm.payments[0].id === visitReceipt);
+check("the new form includes the seller's approved snapshot and excludes the seller's email and document files",
+  visitForm.seller.document_number === "TEST-0123" && !Object.hasOwn(visitForm.seller, "email") &&
+  visitForm.id_copy_retained === false && visitForm.template_version === 2);
+check("the same visit form request reuses the same version", (await issueVisit(batchId, [visitReceipt])).id === firstVisit);
+check("the visit form refuses a receipt outside the purchase or a duplicate selection",
+  await rejectsPurchase("select public.issue_visit_purchase_form($1,$2::uuid[])", [secondBatch, [visitReceipt]]) &&
+  await rejectsPurchase("select public.issue_visit_purchase_form($1,$2::uuid[])", [batchId, [visitReceipt, visitReceipt]]));
+const { id: secondVisit } = await issueVisit(batchId, [batchId, visitReceipt]);
+const combinedVisitPayments = (await one(purchaseDb, "select snapshot from public.purchase_forms where id=$1", [secondVisit])).snapshot;
+check("one form can acknowledge multiple payments without changing the outstanding balance",
+  combinedVisitPayments.paid_now_cents === 15500 && combinedVisitPayments.balance_cents === 104500);
+const legacyPurchaseForm = (await one(purchaseDb, "select snapshot from public.purchase_forms where id=$1", [firstForm.id])).snapshot;
+check("the provisional receipt remains a version-one snapshot", legacyPurchaseForm.template_version === 1 && legacyPurchaseForm.number === "P0003");
+
+const thirdBatch = crypto.randomUUID();
+await createPurchase(thirdBatch, { ...inputPurchase, initial_paid_cents: 0 });
+const numberedBlank = await issueVisit(thirdBatch, []);
+const blank = (await one(purchaseDb, "select snapshot from public.purchase_forms where id=$1", [numberedBlank.id])).snapshot;
+check("the team can print a numbered blank visit agreement before recording the goods", blank.number === "P0005" && blank.items.length === 0);
+const l1 = crypto.randomUUID();
+const l2 = crypto.randomUUID();
+const l3 = crypto.randomUUID();
+await savePurchaseItem(l1, thirdBatch, lineData);
+await savePurchaseItem(l2, thirdBatch, lineData);
+await purchaseDb.query("select public.remove_purchase_line($1,$2,'Synthetic correction')", [thirdBatch,l1]);
+await savePurchaseItem(l3, thirdBatch, lineData);
+const latestVisit = await issueVisit(thirdBatch, []);
+const remaining = (await one(purchaseDb, "select snapshot from public.purchase_forms where id=$1", [latestVisit.id])).snapshot;
+check("removing an item leaves existing line numbers and does not reuse them", remaining.items.map(line => line.line_number).join() === "2,3");
+
+const { id: anotherSeller } = await one(purchaseDb, `insert into public.purchase_sellers
+  (full_name, document_type, issuing_country, document_number, address, telephone)
+  values ('Second Fake Seller', 'id', 'ZA', 'TEST-9999', '3 Sample Street', '0800000000') returning id`);
+check("paid purchases cannot expose their payment references to another seller", await rejectsPurchase(
+  "select public.save_purchase($1,$2::jsonb,true)", [batchId, JSON.stringify({ ...inputPurchase, seller_id: anotherSeller })]
+));
+const identityAttachment = crypto.randomUUID();
+await purchaseDb.query("select public.reserve_purchase_document($1,$2,$3::jsonb)", [
+  identityAttachment, thirdBatch, JSON.stringify({ category: "identity", file_name: "Synthetic-ID.pdf", content_type: "application/pdf", size_bytes: 100 })
+]);
+check("the seller cannot be changed while the previous seller's documents are active", await rejectsPurchase(
+  "select public.save_purchase($1,$2::jsonb,true)", [thirdBatch, JSON.stringify({ ...inputPurchase, seller_id: anotherSeller })]
+));
+await purchaseDb.query("update public.purchase_sellers set document_number='test 0123', address='10 Synthetic Avenue' where id=$1",[sellerId]);
+await saveVisit(batchId, { refresh_seller: true });
+check("address and cosmetic document corrections keep the recorded identity check", (await one(purchaseDb,
+  "select identity_check from public.purchases where id=$1", [batchId])).identity_check === "other");
+await purchaseDb.query("update public.purchase_sellers set document_number='TEST-0124' where id=$1",[sellerId]);
+check("a new document number cannot inherit an active signed form", await rejectsPurchase(
+  "select public.save_purchase($1,$2::jsonb,true)", [batchId, JSON.stringify({ ...inputPurchase, refresh_seller:true })]
+));
+await purchaseDb.query("select public.archive_purchase_document($1,$2,'Synthetic correction')", [batchId,documentId]);
+await saveVisit(batchId, { refresh_seller: true, visit_details: { ...visitDetails, paper_id_copy_retained:true } });
+const refreshed = await one(purchaseDb, "select identity_check, visit_details from public.purchases where id=$1",[batchId]);
+check("a changed document requires a new identity check and copy confirmation",
+  refreshed.identity_check === "pending" && !Object.hasOwn(refreshed.visit_details,"identity_matched") &&
+  !Object.hasOwn(refreshed.visit_details,"paper_id_copy_retained"));
+await becomePurchaseUser(purchaseStaff);
+check("revoked staff cannot issue a named visit agreement",
+  await rejectsPurchase("select public.issue_visit_purchase_form($1,'{}'::uuid[])", [batchId]));
 await purchaseDb.close();
 
 console.log(`\n${passed} passed, ${failures.length} failed`);

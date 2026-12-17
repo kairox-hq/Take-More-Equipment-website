@@ -21,14 +21,17 @@ export const MAX_DOCUMENT_BYTES = 25 * 1024 * 1024;
 export const FILE_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
 export const DOCUMENT_CATEGORIES: Record<string, string> = {
   identity: "ID or passport copy",
+  seller_authority: "Seller authority or ownership evidence",
   signed_form: "Signed purchase form",
   payment_proof: "Payment proof",
   item_photo: "Item photo",
   supporting: "Other supporting document",
 };
 export const IDENTITY_CHECKS: Record<string, string> = {
+  pending: "Not checked yet",
   original_id: "Original ID checked",
   original_passport: "Original passport checked",
+  other: "Other original identity document checked",
   historical_record: "Recorded from historic paperwork",
 };
 export const PURCHASE_PAYMENT_METHODS: Record<string, string> = {
@@ -67,6 +70,7 @@ export type SellerSnapshot = {
 };
 
 export type SellerFormSnapshot = {
+  template_version?: 1;
   number: string;
   paper_reference: string | null;
   seller_name: string;
@@ -79,6 +83,39 @@ export type SellerFormSnapshot = {
     "identifying_features" | "condition" | "quantity" | "price_cents">[];
   payments: Pick<PurchasePayment, "amount_cents" | "paid_at" | "method" | "reference">[];
 };
+
+export type VisitDetails = {
+  identity_matched?: boolean;
+  identity_checked_by?: string;
+  identity_other?: string;
+  paper_id_copy_retained?: boolean;
+  seller_capacity?: "owner" | "representative";
+  authority_details?: string;
+  ownership_notes?: string;
+  balance_due_on?: string;
+  agreed_terms?: string;
+  signed_at?: string;
+  seller_received_copy?: boolean;
+};
+
+export type VisitPurchaseFormSnapshot = Pick<SellerFormSnapshot, "number" | "paper_reference" |
+  "purchased_at" | "staff_name" | "price_cents" | "balance_cents"> & {
+  template_version: 2;
+  seller_id: string;
+  next_line_number: number;
+  seller: Omit<SellerSnapshot, "email">;
+  letterhead: { legal_name: string; registration_number: string; telephone: string; physical_address: string };
+  identity_check: string;
+  visit_details: VisitDetails;
+  id_copy_retained: boolean;
+  paid_now_cents: number;
+  items: (SellerFormSnapshot["items"][number] & { line_number: number })[];
+  payments: (SellerFormSnapshot["payments"][number] & { id: string })[];
+};
+
+export function purchaseLineReference(number: string, line: number) {
+  return `${number}-${String(line).padStart(2, "0")}`;
+}
 
 const southAfricaDate = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Africa/Johannesburg",

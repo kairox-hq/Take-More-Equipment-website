@@ -1960,6 +1960,7 @@ export type Database = {
       }
       purchase_lines: {
         Row: {
+          form_line_number: number
           brand: string | null
           cleaning_cents: number
           condition: string
@@ -1987,6 +1988,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          form_line_number: number
           brand?: string | null
           cleaning_cents?: number
           condition: string
@@ -2013,6 +2015,7 @@ export type Database = {
           void_reason?: string | null
         }
         Update: {
+          form_line_number?: number
           brand?: string | null
           cleaning_cents?: number
           condition?: string
@@ -2259,6 +2262,7 @@ export type Database = {
       }
       purchases: {
         Row: {
+          visit_details: Json
           balance_cents: number | null
           created_at: string
           created_by: string | null
@@ -2279,6 +2283,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          visit_details?: Json
           balance_cents?: never
           created_at?: string
           created_by?: string | null
@@ -2298,6 +2303,7 @@ export type Database = {
           void_reason?: string | null
         }
         Update: {
+          visit_details?: Json
           balance_cents?: never
           created_at?: string
           created_by?: string | null
@@ -3074,6 +3080,10 @@ export type Database = {
       finish_purchase_document: {
         Args: { p_document_id: string; p_purchase_id: string }
         Returns: undefined
+      }
+      issue_visit_purchase_form: {
+        Args: { p_payment_ids: string[]; p_purchase_id: string }
+        Returns: string
       }
       issue_purchase_form: { Args: { p_purchase_id: string }; Returns: string }
       log_purchase_download: {

@@ -19,17 +19,25 @@ const actions: Record<string, string> = {
   register_download: "Register exported",
 };
 
+function visibleState(state: PurchaseAudit["after_state"]) {
+  if (!state || typeof state !== "object" || Array.isArray(state)) return {};
+  const { visit_details, ...fields } = state;
+  return visit_details && typeof visit_details === "object" && !Array.isArray(visit_details)
+    ? { ...fields, ...visit_details }
+    : fields;
+}
+
 export default function PurchaseHistory({ entries }: { entries: PurchaseAudit[] }) {
   if (!entries.length) return <p className="text-sm text-muted">No changes recorded.</p>;
   return (
     <ul className="divide-y divide-white/5">
       {entries.map(entry => {
-        const before = entry.before_state as Record<string, unknown> | null;
-        const after = entry.after_state as Record<string, unknown> | null;
-        const changed = before && after ? Object.keys(after).filter(key =>
+        const before = visibleState(entry.before_state);
+        const after = visibleState(entry.after_state);
+        const changed = entry.before_state && entry.after_state ? Array.from(new Set([...Object.keys(before), ...Object.keys(after)])).filter(key =>
           !["updated_at", "seller_snapshot", "document_key", "object_key", "snapshot", "id", "purchase_id", "seller_id", "staff_id",
             "number", "balance_cents", "total_cost_cents", "separate_costs_cents"].includes(key) &&
-          before[key] !== after[key] && (typeof after[key] === "string" || typeof after[key] === "number" || after[key] === null)
+          before[key] !== after[key] && (["string", "number", "boolean", "undefined"].includes(typeof after[key]) || after[key] === null)
         ) : [];
         const title = entry.entity === "download"
           ? actions[entry.action]

@@ -56,6 +56,15 @@ function option(value: string, options: Record<string, string>, label: string) {
 }
 
 const expectedErrors = new Set([
+  "The purchase form letterhead is not configured.",
+  "Select current payments from this purchase only.",
+  "Describe the original identity document checked.",
+  "Choose how the seller is authorised to sell.",
+  "Shorten the visit details and attach supporting documents if needed.",
+  "Reverse recorded payments before changing the seller.",
+  "Archive the previous seller documents before changing the seller.",
+  "Archive the previous ID copy or signed form before changing the identity document.",
+  "Enter a valid due date and signing time.",
   "A selected unit already belongs to a purchase.",
   "Choose a seller.",
   "Enter the staff member who handled the purchase.",
@@ -147,16 +156,43 @@ export async function saveSeller(sellerId: string | null, form: FormData) {
   });
 }
 
+function visitDetails(form: FormData, verification: string): PurchaseData {
+  const dueDate = field(form, "balance_due_on");
+  const date = validPurchaseFilters("", dueDate, "");
+  if (!date) throw new FormError("Enter a valid balance due date.");
+  const identityMatch = field(form, "identity_matched");
+  const sellerCapacity = field(form, "seller_capacity");
+  if (sellerCapacity && sellerCapacity !== "owner" && sellerCapacity !== "representative") {
+    throw new FormError("Choose how the seller is authorised to sell.");
+  }
+  return {
+    identity_matched: identityMatch ? identityMatch === "yes" : null,
+    identity_checked_by: field(form, "identity_checked_by") || null,
+    identity_other: verification === "other"
+      ? required(form, "identity_other", "original identity document checked", 1, 120) : null,
+    paper_id_copy_retained: form.get("paper_id_copy_retained") === "on",
+    seller_capacity: sellerCapacity || null,
+    authority_details: field(form, "authority_details") || null,
+    ownership_notes: field(form, "ownership_notes") || null,
+    balance_due_on: date.from,
+    agreed_terms: field(form, "agreed_terms") || null,
+    signed_at: field(form, "signed_at") ? dateTime(form, "signed_at") : null,
+    seller_received_copy: form.get("seller_received_copy") === "on",
+  };
+}
+
 export async function saveBatch(purchaseId: string | null, form: FormData) {
   return action(async client => {
     const staff = field(form, "staff_id");
     const initialPaid = purchaseId ? 0 : randValue(form, "initial_paid", true) ?? 0;
+    const verification = option(field(form, "identity_check"), IDENTITY_CHECKS, "method of identity verification");
     const input: PurchaseData = {
       seller_id: id(field(form, "seller_id")),
       staff_id: staff ? id(staff) : null,
       staff_name: staff ? null : required(form, "staff_name", "staff name", 1, 180),
       purchased_at: dateTime(form, "purchased_at"),
-      identity_check: option(field(form, "identity_check"), IDENTITY_CHECKS, "method of identity verification"),
+      identity_check: verification,
+      visit_details: visitDetails(form, verification),
       paper_reference: field(form, "paper_reference") || null,
       price_cents: randValue(form, "price"),
       refresh_seller: form.get("refresh_seller") === "on",
@@ -296,9 +332,10 @@ export async function recordDisposal(purchaseId: string, lineId: string, unitId:
   });
 }
 
-export async function issueForm(purchaseId: string) {
+export async function issueForm(purchaseId: string, form: FormData) {
   return action(async client => {
-    const { error } = await client.rpc("issue_purchase_form", { p_purchase_id: id(purchaseId) });
+    const p_payment_ids = form.getAll("acknowledged_payment").map(value => id(String(value)));
+    const { error } = await client.rpc("issue_visit_purchase_form", { p_purchase_id: id(purchaseId), p_payment_ids });
     if (error) report(error);
     refresh(purchaseId);
   });

@@ -6,7 +6,7 @@ import { requireStaff } from "@/lib/supabase";
 import { purchaseDetail, requirePurchases, uuid } from "@/lib/purchases";
 import {
   DOCUMENT_CATEGORIES, IDENTITY_CHECKS, localPurchaseDate, PURCHASE_PAYMENT_METHODS, purchaseDate, purchaseLink,
-  type PurchaseLine, type RegisterUnit, type SellerSnapshot,
+  purchaseLineReference, type PurchaseLine, type RegisterUnit, type SellerSnapshot, type VisitPurchaseFormSnapshot,
 } from "@/lib/purchase-types";
 import { BatchEditor, Correction, DisposalEditor, IssueForm, LineEditor, PaymentEditor } from "../PurchaseForms";
 import { EvidenceUploader, RetryDocument } from "../PurchaseEvidence";
@@ -23,8 +23,8 @@ function Money({ label, amount }: { label: string; amount: number | null }) {
   );
 }
 
-function ItemLine({ line, units, editable, localNow }: {
-  line: PurchaseLine; units: RegisterUnit[]; editable: boolean; localNow: string;
+function ItemLine({ line, units, editable, localNow, reference }: {
+  line: PurchaseLine; units: RegisterUnit[]; editable: boolean; localNow: string; reference: string;
 }) {
   return (
     <li className="py-4 space-y-3">
@@ -32,7 +32,7 @@ function ItemLine({ line, units, editable, localNow }: {
         <div>
           <p className="text-sm font-medium">{line.stock_code} · {line.description}</p>
           <p className="text-xs text-muted mt-1">
-            {line.paper_item_number && `Paper item ${line.paper_item_number} · `}
+            {reference} · {line.paper_item_number && `Paper item ${line.paper_item_number} · `}
             {line.quantity} {line.quantity === 1 ? "unit" : "units"} · {line.condition}
           </p>
           <p className="text-xs text-muted">{[line.brand, line.model, line.identifying_features].filter(Boolean).join(" · ")}</p>
@@ -93,6 +93,14 @@ export default async function PurchasePage({ params }: { params: Promise<{ id: s
   const seller = batch.seller_snapshot as SellerSnapshot;
   const editable = batch.void_reason === null;
   const activeLines = lines.filter(line => !line.void_reason);
+  const activePayments = payments.filter(payment => !payment.void_reason);
+  const latest = record.latest as Partial<VisitPurchaseFormSnapshot> | undefined;
+  const currentSellerForm = latest?.template_version === 2 && latest.seller_id === batch.seller_id &&
+    latest.seller?.document_number === seller.document_number &&
+    latest.seller.document_type === seller.document_type && latest.seller.issuing_country === seller.issuing_country;
+  const initialSelection = currentSellerForm
+    ? (latest.payments ?? []).map(payment => payment.id)
+    : activePayments.filter(payment => payment.id === batch.id).map(payment => payment.id);
   const allocated = activeLines.reduce((sum, line) => sum + (line.price_cents ?? 0), 0);
   const additional = activeLines.reduce((sum, line) => sum + (line.separate_costs_cents ?? 0), 0);
   const remaining = batch.price_cents - allocated;
@@ -152,7 +160,8 @@ export default async function PurchasePage({ params }: { params: Promise<{ id: s
             {activeLines.some(line => line.price_cents === null) && <p className="text-xs text-muted">Some item purchase costs are still blank.</p>}
             {lines.length > 0 && (
               <ul className="divide-y divide-white/5">
-                {lines.map(line => <ItemLine key={line.id} line={line} units={units.filter(unit => unit.line_id === line.id)} editable={editable} localNow={now} />)}
+                {lines.map(line => <ItemLine key={line.id} line={line} units={units.filter(unit => unit.line_id === line.id)}
+                  reference={purchaseLineReference(batch.purchase_number ?? "", line.form_line_number)} editable={editable} localNow={now} />)}
               </ul>
             )}
             {editable && (
@@ -195,18 +204,25 @@ export default async function PurchasePage({ params }: { params: Promise<{ id: s
         </div>
 
         <div className="space-y-4">
-          <Panel title="Purchase form">
-            {editable && activeLines.length > 0 && <IssueForm purchaseId={id} />}
-            {!activeLines.length && !forms.length && <p className="text-sm text-muted">Add an item to generate the form.</p>}
+          <Panel title="Purchase agreement & receipt">
+            {editable && !activeLines.length && <p className="text-xs text-muted mb-3">
+              Print the numbered form with blank item lines for the visit.
+            </p>}
+            {editable && <IssueForm purchaseId={id} payments={activePayments} initialSelection={initialSelection} />}
             {forms.length > 0 && (
               <ul className="divide-y divide-white/5 mt-3">
-                {forms.map(form => (
+                {forms.map((form, index) => (
                   <li key={form.id} className="py-3 space-y-2 text-sm">
                     <p>{batch.purchase_number} · Revision {form.revision}</p>
-                    <p className="text-xs text-muted">{purchaseDate(form.issued_at)}</p>
+                    <p className="text-xs text-muted">
+                      {purchaseDate(form.issued_at)}
+                      {(index > 0 || !currentSellerForm) && " · Archived revision"}
+                    </p>
                     <div className="flex flex-wrap gap-2">
                       <a href={`${href}/forms/${form.id}`} target="_blank" rel="noreferrer" className={purchaseLink}>Open / print</a>
-                      <a href={`${href}/forms/${form.id}?download=1`} className={purchaseLink}>Download PDF</a>
+                      <a href={`${href}/forms/${form.id}?download=1`} className={purchaseLink}>
+                        {index > 0 || !currentSellerForm ? "Download archived PDF" : "Download PDF"}
+                      </a>
                     </div>
                   </li>
                 ))}

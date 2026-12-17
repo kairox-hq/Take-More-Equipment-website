@@ -1,6 +1,7 @@
 import { sellerPurchasePdf } from "@/lib/purchase-pdf";
+import { renderVisitPurchasePdf } from "@/lib/purchase-visit-pdf";
 import { purchaseClient, purchaseFileName, purchasePrivateHeaders, uuid } from "@/lib/purchases";
-import type { SellerFormSnapshot } from "@/lib/purchase-types";
+import type { SellerFormSnapshot, VisitPurchaseFormSnapshot } from "@/lib/purchase-types";
 
 export const dynamic = "force-dynamic";
 
@@ -13,8 +14,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const { error } = await client.rpc("log_purchase_download", { p_purchase_id: id, p_entity_id: formId, p_action: "form_download" });
   if (error) return new Response(null, { status: 503, headers: purchasePrivateHeaders });
 
-  const form = data.snapshot as SellerFormSnapshot;
-  const pdf = await sellerPurchasePdf(form, data.revision);
+  const form = data.snapshot as SellerFormSnapshot | VisitPurchaseFormSnapshot;
+  const pdf = form.template_version === 2
+    ? await renderVisitPurchasePdf(form, data.revision)
+    : await sellerPurchasePdf(form, data.revision);
   const download = new URL(request.url).searchParams.get("download") === "1";
   return new Response(new Uint8Array(pdf), { headers: {
     ...purchasePrivateHeaders, "Content-Type": "application/pdf",

@@ -4,15 +4,15 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Button, Field, Input, Select, Textarea } from "@takemore/ui";
-import { centsToRands } from "@takemore/core";
+import { centsToRands, randsExact } from "@takemore/core";
 import {
   addPayment, correctPurchase, findPurchaseStock, issueForm, recordDisposal,
   saveBatch, saveLine, saveSeller, searchSellers,
 } from "./actions";
 import {
-  IDENTITY_CHECKS, localPurchaseDate, PURCHASE_PAYMENT_METHODS, purchaseLink,
-  type Purchase, type PurchaseLine, type PurchaseResult, type RegisterUnit,
-  type Seller, type SellerMatch, type StockChoice,
+  IDENTITY_CHECKS, localPurchaseDate, PURCHASE_PAYMENT_METHODS, purchaseDate, purchaseLink,
+  type Purchase, type PurchaseLine, type PurchasePayment, type PurchaseResult, type RegisterUnit,
+  type Seller, type SellerMatch, type StockChoice, type VisitDetails,
 } from "@/lib/purchase-types";
 
 const primary = "inline-flex items-center rounded-xl bg-accent text-background px-4 py-2.5 text-sm font-medium hover:opacity-90";
@@ -71,9 +71,10 @@ function ActionForm({ submit, action, children, danger = false, reset = false, o
   );
 }
 
-export function SellerSearch({ selectable = false, initial }: {
+export function SellerSearch({ selectable = false, initial, onSelect }: {
   selectable?: boolean;
   initial?: Pick<Seller, "id" | "full_name">;
+  onSelect?: (sellerId: string) => void;
 }) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SellerMatch[] | null>(null);
@@ -127,7 +128,7 @@ export function SellerSearch({ selectable = false, initial }: {
                 </span>
               </span>
               {selectable
-                ? <Button type="button" variant="secondary" onClick={() => setChosen(seller)}>Select</Button>
+                ? <Button type="button" variant="secondary" onClick={() => { setChosen(seller); onSelect?.(seller.id); }}>Select</Button>
                 : <Link className={purchaseLink} href={`/purchases/sellers/${seller.id}`}>Open</Link>}
             </li>
           ))}
@@ -175,15 +176,20 @@ export function BatchEditor({ batch, initialSeller, currentStaff, staff, localNo
   localNow: string;
 }) {
   const [staffId, setStaffId] = useState(batch ? batch.staff_id ?? "" : currentStaff);
+  const [identityCheck, setIdentityCheck] = useState(batch?.identity_check ?? "pending");
+  const [sellerId, setSellerId] = useState(initialSeller?.id);
   const [initialPayment, setInitialPayment] = useState("");
   const paymentEntered = Number(initialPayment.replace(",", ".")) > 0;
   return (
     <ActionForm submit={batch ? "Save purchase details" : "Create purchase"} action={saveBatch.bind(null, batch?.id ?? null)}>
-      <SellerSearch initial={initialSeller} selectable />
+      <SellerSearch initial={initialSeller} selectable onSelect={selected => {
+        if (selected !== sellerId) setIdentityCheck(selected === batch?.seller_id ? batch.identity_check : "pending");
+        setSellerId(selected);
+      }} />
       {batch && (
         <label className="text-xs text-muted flex items-center gap-2">
           <input type="checkbox" name="refresh_seller" className="accent-accent" />
-          Update this record with the seller’s current contact details
+          Refresh seller details. Record a new identity check if their ID or passport changes.
         </label>
       )}
       <div className="grid sm:grid-cols-2 gap-3">
@@ -191,7 +197,7 @@ export function BatchEditor({ batch, initialSeller, currentStaff, staff, localNo
           <Input type="datetime-local" name="purchased_at" required defaultValue={batch ? localPurchaseDate(batch.purchased_at) : localNow} />
         </Field>
         <Field label="Identity verification" required>
-          <Select name="identity_check" defaultValue={batch?.identity_check ?? ""} required>
+          <Select name="identity_check" value={identityCheck} onChange={event => setIdentityCheck(event.target.value)} required>
             <option value="">Choose a method</option>
             {Object.entries(IDENTITY_CHECKS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </Select>
@@ -219,6 +225,12 @@ export function BatchEditor({ batch, initialSeller, currentStaff, staff, localNo
           </Field>
         )}
       </div>
+      <VisitDetailsFields
+        key={sellerId}
+        details={(sellerId === batch?.seller_id ? batch?.visit_details ?? {} : {}) as VisitDetails}
+        identityCheck={identityCheck}
+        staff={staff}
+      />
       {!batch && paymentEntered && (
         <div className="grid sm:grid-cols-2 gap-3">
           <PaymentMethod name="initial_method" />
@@ -226,6 +238,70 @@ export function BatchEditor({ batch, initialSeller, currentStaff, staff, localNo
         </div>
       )}
     </ActionForm>
+  );
+}
+
+function VisitDetailsFields({ details, identityCheck, staff }: {
+  details: VisitDetails; identityCheck: string; staff: { user_id: string; full_name: string }[];
+}) {
+  const [capacity, setCapacity] = useState(details.seller_capacity ?? "");
+  return (
+    <details className="border border-border rounded-xl p-3" open={identityCheck === "other" ? true : undefined}>
+      <summary className="cursor-pointer text-sm text-accent">Visit agreement details</summary>
+      <div className="mt-3 space-y-3">
+        {identityCheck === "other" && (
+          <Field label="Original identity document checked" required>
+            <Input name="identity_other" defaultValue={details.identity_other} required maxLength={120} />
+          </Field>
+        )}
+        <div className="grid sm:grid-cols-2 gap-3">
+          {identityCheck !== "pending" && (
+            <>
+              <Field label="Identity matched">
+                <Select name="identity_matched" defaultValue={details.identity_matched === undefined ? "" : details.identity_matched ? "yes" : "no"}>
+                  <option value="">Not recorded</option><option value="yes">Yes</option><option value="no">No</option>
+                </Select>
+              </Field>
+              <Field label="Identity checked by">
+                <Input name="identity_checked_by" list="purchase-identity-staff" defaultValue={details.identity_checked_by} maxLength={180} />
+                <datalist id="purchase-identity-staff">
+                  {staff.map(person => <option key={person.user_id} value={person.full_name} />)}
+                </datalist>
+              </Field>
+            </>
+          )}
+          <Field label="Seller capacity">
+            <Select name="seller_capacity" value={capacity} onChange={event => setCapacity(event.target.value as typeof capacity)}>
+              <option value="">Not recorded</option><option value="owner">Owner</option>
+              <option value="representative">Authorised representative</option>
+            </Select>
+          </Field>
+          <Field label="Balance due date"><Input name="balance_due_on" type="date" defaultValue={details.balance_due_on} /></Field>
+        </div>
+        <label className="flex items-center gap-2 text-xs text-muted">
+          <input type="checkbox" className="accent-accent" name="paper_id_copy_retained" defaultChecked={details.paper_id_copy_retained} />
+          ID copy kept separately on paper. Uploaded ID copies are marked automatically.
+        </label>
+        {capacity === "representative" && (
+          <Field label="Owner and authorisation details">
+            <Textarea name="authority_details" defaultValue={details.authority_details} maxLength={400} rows={2} />
+          </Field>
+        )}
+        <Field label="Source, ownership evidence, finance or third-party claims">
+          <Textarea name="ownership_notes" defaultValue={details.ownership_notes} maxLength={700} rows={2} />
+        </Field>
+        <Field label="Other agreed terms">
+          <Textarea name="agreed_terms" defaultValue={details.agreed_terms} maxLength={600} rows={2} />
+        </Field>
+        <Field label="Signed date and time" hint="South Africa">
+          <Input name="signed_at" type="datetime-local" defaultValue={details.signed_at ? localPurchaseDate(details.signed_at) : ""} />
+        </Field>
+        <label className="flex items-center gap-2 text-xs text-muted">
+          <input type="checkbox" name="seller_received_copy" className="accent-accent" defaultChecked={details.seller_received_copy} />
+          Seller received a copy
+        </label>
+      </div>
+    </details>
   );
 }
 
@@ -433,8 +509,28 @@ export function DisposalEditor({ purchaseId, unit, localNow }: {
   );
 }
 
-export function IssueForm({ purchaseId }: { purchaseId: string }) {
-  return <ActionForm submit="Generate purchase PDF" action={issueForm.bind(null, purchaseId)} />;
+export function IssueForm({ purchaseId, payments, initialSelection }: {
+  purchaseId: string; payments: PurchasePayment[]; initialSelection: string[];
+}) {
+  return (
+    <ActionForm submit="Generate purchase PDF" action={issueForm.bind(null, purchaseId)}>
+      {payments.length > 0 && (
+        <fieldset className="space-y-2">
+          <legend className="mb-1 text-xs text-muted">Select the payments this form acknowledges</legend>
+          {payments.map(payment => (
+            <label key={payment.id} className="flex items-start gap-2 text-xs">
+              <input type="checkbox" name="acknowledged_payment" value={payment.id} className="mt-0.5 accent-accent"
+                defaultChecked={initialSelection.includes(payment.id)} />
+              <span>
+                {randsExact(payment.amount_cents)} · {PURCHASE_PAYMENT_METHODS[payment.method]}<br />
+                <span className="text-muted">{purchaseDate(payment.paid_at)}{payment.reference ? ` · ${payment.reference}` : ""}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+      )}
+    </ActionForm>
+  );
 }
 
 export function NewPurchaseLink({ sellerId }: { sellerId?: string }) {
