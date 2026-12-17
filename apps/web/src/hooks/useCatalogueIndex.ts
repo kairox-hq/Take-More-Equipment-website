@@ -44,7 +44,7 @@ export function preloadCatalogueIndex(): Promise<CatalogueIndex> {
   if (lastIndex && Date.now() - lastIndex.loadedAt < RECENT_INDEX_MS) {
     return Promise.resolve(lastIndex.data);
   }
-  pending ??= fetch("/api/catalogue", { cache: "no-store" })
+  pending ??= fetch("/api/catalogue", { cache: "no-store", referrerPolicy: "no-referrer" })
     .then(async (response) => {
       if (!response.ok) return lastIndex?.data ?? EMPTY_INDEX;
       const data: CatalogueIndex = await response.json();
