@@ -42,6 +42,7 @@ import PaymentPanel from "./PaymentPanel";
 import PaymentLedger from "./PaymentLedger";
 import NotesPanel from "./NotesPanel";
 import InvoicePanel from "./InvoicePanel";
+import ReleaseUnitDialog from "./ReleaseUnitDialog";
 import UnitPriceEditor, { PriceCorrectionDialog } from "./UnitPriceEditor";
 import { addLine, createOrderCustomer, editOrderCustomer, setOrderCustomer, setOrderPrivateNotes, saveUnitPrice, removeLine, choosePurchaseOption, discardOrder } from "../actions";
 
@@ -92,6 +93,7 @@ export default function OrderScreen({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
+  const [releaseId, setReleaseId] = useState<string | null>(null);
   const [switching, setSwitching] = useState(false);
   const [adding, setAdding] = useState(false);
   const [showAppend, setShowAppend] = useState(false);
@@ -152,6 +154,8 @@ export default function OrderScreen({
   const chargedTotal = (hire && order.status === "draft" ? hireTotal : order.sold_total_cents ?? listTotal) + orderChargesCents(order);
   const balance = planBalance(order, chargedTotal, order.receipts);
   const canAppend = canCorrect && lines.length > 0 && order.charged_total_cents !== null;
+  const canRelease = !hire && (!locked || canCorrect);
+  const releaseIndex = canRelease ? lines.findIndex(line => line.id === releaseId) : -1;
   const retailTotal = lines.reduce((sum, line) => sum + (line.retail_price_cents ?? 0), 0);
   const costTotal = showCosts ? (economics?.cost_total_cents ?? 0) : null;
 
@@ -166,7 +170,7 @@ export default function OrderScreen({
    */
   const preview =
     unitPricing ? lines.map(line => line.agreed_price_cents ?? line.list_price_cents) :
-    (!locked || canCorrect) && !hire && order.sold_total_cents
+    canRelease && order.sold_total_cents !== null
       ? allocateSoldTotal(
           order.sold_total_cents,
           lines.map((l) => l.list_price_cents)
@@ -334,7 +338,7 @@ export default function OrderScreen({
                               {order.status === "void" ? "Released" : order.status === "paid" ? hire ? order.hire_returned_at ? "Returned" : "On hire" : "Sold" : option === "layby" ? "On lay-by" : "Held"}
                             </span>
                             <a href={`/items/${line.item_id}/label?unit=${line.item_unit_id}`} target="_blank" rel="noreferrer" className="text-[11px] text-muted hover:text-accent" aria-label={`Print label ${line.unit_code}`}>Label</a>
-                            {!locked && (
+                            {!locked && hire && (
                               <button
                                 type="button"
                                 onClick={() => drop(line)}
@@ -390,13 +394,21 @@ export default function OrderScreen({
                             />
                           )}
                         </div>
-                        {canCorrect && preview && <button type="button"
-                          className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-accent/30 px-2.5 py-1.5 text-xs font-medium text-accent hover:bg-accent/10 disabled:opacity-40"
-                          disabled={busy || chargesDirty || deliveryDirty}
-                          aria-label={`Correct selling price for ${line.unit_code}`} onClick={() => setCorrecting(index)}>
-                          <iconify-icon icon="solar:pen-linear" width="14" height="14" noobserver="" />
-                          Correct selling price
-                        </button>}
+                        {canRelease && <div className="mt-2 flex flex-wrap gap-2">
+                          {canCorrect && preview && <button type="button"
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-accent/30 px-2.5 py-1.5 text-xs font-medium text-accent hover:bg-accent/10 disabled:opacity-40"
+                            disabled={busy || chargesDirty || deliveryDirty}
+                            aria-label={`Correct selling price for ${line.unit_code}`} onClick={() => setCorrecting(index)}>
+                            <iconify-icon icon="solar:pen-linear" width="14" height="14" noobserver="" />
+                            Correct selling price
+                          </button>}
+                          <button type="button"
+                            className="rounded-lg border border-border px-2.5 py-1.5 text-xs font-medium text-muted hover:border-status-sold/40 hover:text-status-sold disabled:opacity-40"
+                            disabled={busy || chargesDirty || deliveryDirty}
+                            aria-label={`Release item ${line.unit_code}`} onClick={() => setReleaseId(line.id)}>
+                            Release item
+                          </button>
+                        </div>}
                         {canEditUnitPrices && <UnitPriceEditor line={line} disabled={busy}
                           save={cents => changeUnitPrice(line.id, cents)} />}
                       </div>
@@ -412,6 +424,17 @@ export default function OrderScreen({
             total={chargedTotal} received={balance.received} onDismiss={() => setCorrecting(null)}
             onSaved={message => {
               setCorrecting(null);
+              handled({ ok: true, message });
+            }} />}
+
+          {releaseIndex >= 0 && <ReleaseUnitDialog
+            key={lines[releaseIndex].id} orderId={order.id} line={lines[releaseIndex]}
+            preview={{ total: chargedTotal, received: balance.received, lineCount: lines.length,
+              price: preview?.[releaseIndex] ?? lines[releaseIndex].list_price_cents }}
+            charges={orderChargesCents(order)} confirmed={canCorrect}
+            protectLast={canCorrect || Boolean(order.sold_by) || order.receipts.length > 0}
+            onDismiss={() => setReleaseId(null)} onSaved={message => {
+              setReleaseId(null);
               handled({ ok: true, message });
             }} />}
 
@@ -516,6 +539,7 @@ export default function OrderScreen({
       <InvoicePanel
         order={order}
         invoices={invoices}
+        hasItems={lines.length > 0}
         // The order's own generated total, not one added up here. It is what
         // the panel compares an issued invoice against to notice that the sale
         // has been corrected since the customer was given one.

@@ -207,18 +207,21 @@ export type OrderLineRow = {
  */
 export async function getOrderLines(orderId: string): Promise<OrderLineRow[]> {
   const client = await supabase();
-  const { data, error } = await client
-    .from("order_lines")
-    .select(
+  const pageSize = 1000;
+  const lines: OrderLineRow[] = [];
+  for (let start = 0; ; start += pageSize) {
+    const { data, error } = await client.from("order_lines").select(
       `id, item_id, item_unit_id, unit_code, position, list_price_cents, retail_price_cents, sold_price_cents, agreed_price_cents,
          item:items(id, sku, title, brand, status,
                     media:item_media(id, kind, storage_path, external_url, position, alt_text))`
-    )
-    .eq("order_id", orderId)
-    .order("position", { ascending: true })
-    .order("id", { ascending: true });
-  if (error) throw new Error(error.message);
-  return (data ?? []) as unknown as OrderLineRow[];
+    ).eq("order_id", orderId).order("position", { ascending: true }).order("id", { ascending: true })
+      .range(start, start + pageSize - 1);
+    if (error) throw new Error(error.message);
+
+    const page = (data ?? []) as unknown as OrderLineRow[];
+    lines.push(...page);
+    if (page.length < pageSize) return lines;
+  }
 }
 
 export type OrderLineCost = {

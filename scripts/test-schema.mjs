@@ -1207,6 +1207,84 @@ check('cancelling the enlarged agreement releases the extra unit and keeps its r
   (await one(db,`select availability from public.public_items where id='${financeExtra.id}'`)).availability==='available' &&
   (await balanceFor(priceFinance.id)).received===20_000);
 
+console.log('\nRELEASING A UNIT FROM AN OPEN SALE');
+const releaseBatch = await make('Batch of release test units',30_000,0,0);
+const releaseTail = await make('Remaining item with rounding cents',10_000,0,0);
+const releaseOrder = await one(db,`insert into public.orders(lead_id) values('${testBuyer.id}') returning id`);
+const otherHold = await one(db,`insert into public.orders(lead_id) values('${testBuyer.id}') returning id`);
+await db.exec(`update public.items set stock_quantity=3 where id='${releaseBatch.id}';
+  select public.add_order_line('${releaseOrder.id}',null,'${releaseBatch.id}',2);
+  select public.add_order_line('${releaseOrder.id}',null,'${releaseTail.id}');
+  select public.add_order_line('${otherHold.id}',null,'${releaseBatch.id}');
+  select public.choose_purchase_option('${releaseOrder.id}','layby');
+  update public.orders set delivery=true,delivery_fee_mode='manual',delivery_address='Example',delivery_fee_cents=5000
+    where id='${releaseOrder.id}';
+  select public.save_sale_plan('${releaseOrder.id}','layby',60001,'${dateSA}',2,15,8000,null);
+  select public.issue_invoice('${releaseOrder.id}','proforma','${issuer()}'::jsonb)`);
+await receipt(releaseOrder.id,20_000);
+const releaseLines = () => all(db,`select id,item_unit_id,unit_code,agreed_price_cents,sold_price_cents
+  from public.order_lines where order_id='${releaseOrder.id}' order by position,id`);
+const [keptUnit, releasedUnit, tailUnit] = await releaseLines();
+const siblingHold = await one(db,`select id from public.order_lines where order_id='${otherHold.id}'`);
+const releaseBefore = await balanceFor(releaseOrder.id);
+const releaseInvoiceBefore = await latestDocument(releaseOrder.id);
+const releaseInvoiceCount = await countInvoices(releaseOrder.id);
+const releaseUnit = ({ order=releaseOrder.id, line=releasedUnit.id, total=65_001,
+  paid=20_000, price=25_714, count=3 }={}) =>
+  `select public.release_sale_unit('${order}','${line}',${total},${paid},${price},${count}) as result`;
+await db.exec('set role anon');
+check('anonymous users cannot release sale units',await refuses(db,releaseUnit()));
+await db.exec("reset role; set request.jwt.claim.sub='00000000-0000-0000-0000-000000000000'; set role authenticated");
+check('unapproved accounts cannot release sale units',await refuses(db,releaseUnit()));
+await db.exec(`set request.jwt.claim.sub='${operator}'`);
+check('direct deletes, stale previews and another order’s unit are refused',
+  await refuses(db,`delete from public.order_lines where id='${releasedUnit.id}'`) &&
+  await refuses(db,releaseUnit({total:65_000})) && await refuses(db,releaseUnit({paid:19_999})) &&
+  await refuses(db,releaseUnit({price:25_715})) && await refuses(db,releaseUnit({count:2})) &&
+  await refuses(db,releaseUnit({line:siblingHold.id})) && await countInvoices(releaseOrder.id)===releaseInvoiceCount);
+const { result: released } = await one(db,releaseUnit());
+const releaseAfter = await balanceFor(releaseOrder.id);
+check('release subtracts the original bundle share and keeps delivery, due dates and receipts',
+  released.unit_code===releasedUnit.unit_code && releaseAfter.order.status==='draft' &&
+  releaseAfter.order.charged_total_cents===39_287 && releaseAfter.balance===19_287 &&
+  releaseAfter.order.plan_final_due===releaseBefore.order.plan_final_due &&
+  releaseAfter.order.plan_deposit_cents===releaseBefore.order.plan_deposit_cents &&
+  JSON.stringify(releaseAfter.payments)===JSON.stringify(releaseBefore.payments) &&
+  (await releaseLines()).map(line=>line.agreed_price_cents).join()==='25714,8573');
+const releasedBatchUnits = await all(db,`select current_order_line_id,status from public.item_units
+  where item_id='${releaseBatch.id}' order by unit_number`);
+check('only the selected physical unit returns to stock, with other holds intact',
+  releasedBatchUnits[0].current_order_line_id===keptUnit.id && releasedBatchUnits[1].current_order_line_id===null &&
+  releasedBatchUnits[1].status==='listed' && releasedBatchUnits[2].current_order_line_id===siblingHold.id &&
+  (await one(db,`select available_quantity from public.items where id='${releaseBatch.id}'`)).available_quantity===1);
+const releaseInvoiceAfter = await latestDocument(releaseOrder.id);
+check('release creates one invoice revision with the new balance and keeps the original',
+  await countInvoices(releaseOrder.id)===releaseInvoiceCount+1 && releaseInvoiceAfter.d.total_cents===39_287 &&
+  releaseInvoiceAfter.d.balance_cents===19_287 && releaseInvoiceAfter.d.lines.length===2 &&
+  checkInvoiceTotals(releaseInvoiceAfter.d)===null &&
+  JSON.stringify((await one(db,`select document d from public.order_invoices where id='${releaseInvoiceBefore.id}'`)).d)
+    ===JSON.stringify(releaseInvoiceBefore.d));
+check('retry and a release below the amount paid leave stock, receipts and documents intact',
+  await refuses(db,releaseUnit()) && await refuses(db,releaseUnit({line:keptUnit.id,total:39_287,count:2})) &&
+  (await releaseLines()).length===2 && (await balanceFor(releaseOrder.id)).payments.length===1 &&
+  await countInvoices(releaseOrder.id)===releaseInvoiceCount+1);
+await receipt(releaseOrder.id,10_714);
+const beforeReleaseAndClose = await countInvoices(releaseOrder.id);
+await db.exec(releaseUnit({line:tailUnit.id,total:39_287,paid:30_714,price:8_573,count:2}));
+const releaseClosed = await balanceFor(releaseOrder.id);
+check('releasing to a zero balance marks the remaining unit sold without another receipt',
+  releaseClosed.order.status==='paid' && releaseClosed.balance===0 && releaseClosed.payments.length===2 &&
+  (await releaseLines())[0].sold_price_cents===25_714 && await countInvoices(releaseOrder.id)===beforeReleaseAndClose+1 &&
+  await refuses(db,releaseUnit({line:keptUnit.id,total:30_714,paid:30_714,count:1})));
+await db.exec('reset role');
+
+const lastDraft = await newAgreement('Draft sale release above asking',10_000,'immediate');
+const lastDraftLine = await one(db,`select id from public.order_lines where order_id='${lastDraft.id}'`);
+await db.exec(`update public.orders set sold_total_cents=11000 where id='${lastDraft.id}'`);
+await db.exec(releaseUnit({order:lastDraft.id,line:lastDraftLine.id,total:11_000,paid:0,price:11_000,count:1}));
+check('releasing the last unit on a draft clears its negotiated goods total',
+  (await balanceFor(lastDraft.id)).order.sold_total_cents===null);
+
 const rental=await newAgreement('18-day hire example',20_000,'hire');
 check('a hire cannot use the sale agreement action to add stock',
   await refuses(db,appendUnits({id:rental.id,item:financeExtra.id,quantity:1,total:20_000,paid:0,count:1})));
@@ -1632,6 +1710,8 @@ check('a reopened unit-priced sale can change its total without rewriting the pa
   correctedUnitInvoice.d.total_cents===100000 && correctedUnitInvoice.d.received_cents===95000 &&
   correctedUnitInvoice.d.balance_cents===5000 &&
   (await one(db,`select document d from public.order_invoices where id='${paidUnitInvoice.id}'`)).d.total_cents===95000);
+check('the old draft action cannot bypass the balance check on a reopened sale',
+  await refuses(db,`select public.remove_order_line('${convertedId}','${pricedListing.id}','${convertedLines[0].id}')`));
 await db.exec(`select public.confirm_order_paid('${convertedId}',100000,'cash','TEST-CORRECTION')`);
 const correctedReceipts = await all(db,`select amount_cents from public.order_receipts where order_id='${convertedId}' order by amount_cents`);
 check('confirming the corrected unit prices records only the difference',

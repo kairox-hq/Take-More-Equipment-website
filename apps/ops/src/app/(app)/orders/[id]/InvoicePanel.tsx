@@ -60,6 +60,7 @@ import { issueInvoice } from "../actions";
 export default function InvoicePanel({
   order,
   invoices,
+  hasItems,
   chargedTotalCents,
   configured,
   busy: screenBusy = false,
@@ -67,6 +68,7 @@ export default function InvoicePanel({
 }: {
   order: OrderDetail;
   invoices: OrderInvoiceRow[];
+  hasItems: boolean;
   /** What the order says the customer pays. Used to spot a document gone stale. */
   chargedTotalCents: number;
   /**
@@ -97,7 +99,7 @@ export default function InvoicePanel({
    * Sharing uses the current customer and balance. Require a new document
    * whenever they have moved away from the issued snapshot.
    */
-  const stale = !cancelled && current !== null && (!order.lead_id || current.customer_changed ||
+  const stale = !cancelled && current !== null && (!hasItems || !order.lead_id || current.customer_changed ||
     current.total_cents !== chargedTotalCents || (order.charges_ready && current.received_cents !== balance.received));
 
   const url = current ? `/api/invoices/${current.id}` : null;
@@ -291,7 +293,8 @@ export default function InvoicePanel({
 
             {stale && (
               <p className="text-xs text-status-sold bg-status-sold/10 border border-status-sold/30 rounded-xl px-3 py-2.5">
-                {current.customer_changed
+                {!hasItems ? "This document is from before the items were released. Add a product to issue a current document."
+                  : current.customer_changed
                   ? `Customer details have changed since ${current.number} was issued. Issue an updated document before sharing it.`
                   : `The order has changed since ${current.number} was issued. Issue an updated document before sharing it.`}
               </p>
@@ -365,7 +368,7 @@ export default function InvoicePanel({
               re-issuing is a real action — and if nothing has moved, Postgres
               hands the same document back rather than minting a twin.
             */}
-            {!cancelled && (stale || !paid) && (
+            {!cancelled && hasItems && (stale || !paid) && (
               <div className="border-t border-white/5 pt-3">
                 <Button
                   variant="ghost"
@@ -434,11 +437,11 @@ export default function InvoicePanel({
             <Button
               variant={paid ? "primary" : "secondary"}
               loading={busy}
-              disabled={disabled || !configured.ok || !order.lead_id}
+              disabled={disabled || !configured.ok || !order.lead_id || !hasItems}
               onClick={issue}
               className="text-xs px-4 py-2"
             >
-              {!order.lead_id
+              {!hasItems ? "Add an item first" : !order.lead_id
                 ? "Add a customer first"
                 : paid
                   ? "Make the invoice"

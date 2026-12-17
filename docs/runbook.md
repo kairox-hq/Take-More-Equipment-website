@@ -24,10 +24,13 @@ retired or reassigned units; no historical order or stage is rewritten.
 
 In **Orders → Products**, search for the listing, choose **Quantity**, and add.
 Two units of A020 receive A020.1 and A020.2, each with its price and label.
-Both are held immediately; confirming lay-by fixes those exact identities.
-Cancellation releases only those units and retains the agreement and payments.
-In a draft, remove a single unit with its own remove button. Discarding a draft
-also releases its units atomically.
+Both are held immediately. In an open sale, reservation, lay-by or Rental
+Finance agreement, choose **Release item** beside the unit code. Check the
+revised total and balance before confirming. The unit returns to its previous
+stock stage and recorded payments stay on the order. If those payments cover
+the revised total of a confirmed agreement, the remaining units are marked sold.
+Use **Cancel agreement & release items** to release the last unit of a confirmed
+agreement and keep its history. Discarding an unpaid draft releases its units.
 
 **Stock → item → Physical units** shows every number, state and linked order.
 Use **Print unit labels**, or print only the assigned labels from the order,

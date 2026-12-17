@@ -2584,6 +2584,17 @@ export type Database = {
         }
         Returns: Json
       }
+      release_sale_unit: {
+        Args: {
+          p_expected_count: number
+          p_expected_price: number
+          p_expected_received: number
+          p_expected_total: number
+          p_line_id: string
+          p_order_id: string
+        }
+        Returns: Json
+      }
       remove_order_line: {
         Args: { p_item_id: string; p_line_id?: string; p_order_id: string }
         Returns: Json

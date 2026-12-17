@@ -306,6 +306,56 @@ export async function removeLine(orderId: string, itemId: string, lineId?: strin
   return { ok: true, notice: back.ok ? back.notice : back.error };
 }
 
+export type OrderReleasePreview = OrderAppendPreview & { price: number };
+
+export async function releaseSaleUnit(
+  orderId: string,
+  lineId: string,
+  preview: OrderReleasePreview
+): Promise<ActionResult> {
+  await requireStaff();
+  if (!preview || ![preview.total, preview.received, preview.price].every(Number.isSafeInteger) ||
+      !Number.isInteger(preview.lineCount) || preview.lineCount < 1) {
+    return { ok: false, error: "Refresh the order before releasing the unit." };
+  }
+  const client = await supabase();
+  const { data, error } = await client.rpc("release_sale_unit", {
+    p_order_id: orderId,
+    p_line_id: lineId,
+    p_expected_total: preview.total,
+    p_expected_received: preview.received,
+    p_expected_price: preview.price,
+    p_expected_count: preview.lineCount,
+  });
+  if (error) return { ok: false, error: humanise(error.message) };
+
+  const result = data as { item_id: string; unit_code: string; status: ItemStatus; paid_item_ids: string[] };
+  const closed = result.paid_item_ids.length > 0;
+  const notices = [`${result.unit_code} released.`, closed ? "The order is paid." : "The balance has been updated."];
+
+  if (result.status === "listed") {
+    // The RPC already restored the stock. Only publish a listing that is
+    // still available, in case someone held the freed unit in the meantime.
+    const { error: publishError } = await client.from("items")
+      .update({ published_at: new Date().toISOString() }).eq("id", result.item_id)
+      .eq("status", "listed").gt("available_quantity", 0).is("deleted_at", null).is("published_at", null);
+    if (publishError) {
+      notices.push(`The listing could not go back on the website: ${humanise(publishError.message)}`);
+    } else {
+      const { data: matched, error: matchError } = await client.rpc("match_item_to_leads", { p_item_id: result.item_id });
+      if (matchError) console.warn("Stock matching failed after a release. The nightly sweep will retry it.");
+      if (matched && matched > 0) revalidatePath("/outreach");
+    }
+  }
+  if (closed) {
+    const invoiceNote = await refreshInvoice(orderId);
+    if (invoiceNote) notices.push(invoiceNote);
+  }
+  await revalidateStorefront(result.item_id);
+  await revalidateSale(orderId, [...new Set([result.item_id, ...result.paid_item_ids])]);
+  return { ok: true, notice: notices.join(" ") };
+}
+
 // ---------------------------------------------------------------------------
 // Delivery
 // ---------------------------------------------------------------------------
