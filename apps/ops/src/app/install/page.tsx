@@ -12,7 +12,7 @@ export default function InstallPage() {
           <p className="mb-2 text-xs uppercase tracking-wider text-accent">Take More</p>
           <h1 className="text-2xl font-medium tracking-tight sm:text-3xl">Install OPS</h1>
           <p className="mt-2 text-sm leading-relaxed text-muted">
-            Add OPS to your home screen and open it with your staff account.
+            Add OPS to your phone or computer and open it with your staff account.
           </p>
         </header>
 
@@ -31,6 +31,13 @@ export default function InstallPage() {
               <ol className="list-decimal space-y-1 pl-5 text-white/80">
                 <li>Open this page in Chrome and tap the three-dot menu.</li>
                 <li>Choose <strong>Install and create shortcut</strong> or <strong>Add to home screen</strong>, then <strong>Install</strong>.</li>
+              </ol>
+            </section>
+            <section className="border-t border-border pt-4">
+              <h2 className="mb-1 font-medium">Computer</h2>
+              <ol className="list-decimal space-y-1 pl-5 text-white/80">
+                <li>Open this page in Chrome and click the install icon in the address bar if you see it.</li>
+                <li>From the three-dot menu, you can also choose <strong>Cast, save, and share</strong>, then <strong>Install page as app</strong>.</li>
               </ol>
             </section>
           </div>

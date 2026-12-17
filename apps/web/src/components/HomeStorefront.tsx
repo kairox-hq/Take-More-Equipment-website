@@ -20,9 +20,12 @@ export default function HomeStorefront({ stock, vocabulary, categories, formEnab
   const home = segment === "homestaging";
   const { selectedStock, scopedVocabulary, featured } = useSegmentStock(stock, vocabulary, segment);
   const choices = categories.filter((c) => c.divisionSlug === segment);
+  const menuCategories = scopedVocabulary.divisions.some((division) => division.count > 0)
+    ? scopedVocabulary.categories
+    : [];
   return (
     <div className="min-h-screen bg-background flex flex-col">
-      <div data-segment-surface><Hero /></div>
+      <div data-segment-surface><Hero menuCategories={menuCategories} /></div>
       <SegmentSwitcher />
       <div data-segment-surface>{featured.length > 0 && <FeaturedStock items={featured} />}</div>
       <div data-segment-surface><Catalogue key={segment} stock={selectedStock} vocabulary={scopedVocabulary} segment={segment} /></div>

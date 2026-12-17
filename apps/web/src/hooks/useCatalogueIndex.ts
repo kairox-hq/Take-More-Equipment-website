@@ -34,37 +34,45 @@ export type CatalogueIndex = {
   items: IndexItem[];
 };
 
-/**
- * Check the catalogue when an overlay opens. Overlapping openings share the
- * same request, and the next opening can pick up changes from OPS.
- */
+const EMPTY_INDEX: CatalogueIndex = { divisions: [], categories: [], items: [] };
+const RECENT_INDEX_MS = 30_000;
 let pending: Promise<CatalogueIndex> | null = null;
+let lastIndex: { data: CatalogueIndex; loadedAt: number } | null = null;
 
-const load = () => {
+/** Share the preloaded index with overlays and refresh it after a short interval. */
+export function preloadCatalogueIndex(): Promise<CatalogueIndex> {
+  if (lastIndex && Date.now() - lastIndex.loadedAt < RECENT_INDEX_MS) {
+    return Promise.resolve(lastIndex.data);
+  }
   pending ??= fetch("/api/catalogue", { cache: "no-store" })
-    .then((r) => (r.ok ? r.json() : { divisions: [], categories: [], items: [] }))
-    // A failed index should degrade to an empty overlay, never a broken page.
-    .catch(() => ({ divisions: [], categories: [], items: [] }))
+    .then(async (response) => {
+      if (!response.ok) return lastIndex?.data ?? EMPTY_INDEX;
+      const data: CatalogueIndex = await response.json();
+      lastIndex = { data, loadedAt: Date.now() };
+      return data;
+    })
+    .catch(() => lastIndex?.data ?? EMPTY_INDEX)
     .finally(() => { pending = null; });
   return pending;
-};
+}
 
-export default function useCatalogueIndex(acrossSegments = false): CatalogueIndex | null {
+export default function useCatalogueIndex(acrossSegments = false, enabled = true): CatalogueIndex | null {
   const { segment } = useSegment();
-  const [index, setIndex] = useState<CatalogueIndex | null>(null);
+  const [index, setIndex] = useState<CatalogueIndex | null>(() => lastIndex?.data ?? null);
 
   useEffect(() => {
+    if (!enabled) return;
     let alive = true;
-    load().then((data) => {
+    preloadCatalogueIndex().then((data) => {
       if (alive) setIndex(data);
     });
     return () => {
       alive = false;
     };
-  }, []);
+  }, [enabled]);
 
   return useMemo(() => {
-    if (!index) return null;
+    if (!enabled || !index) return null;
     if (acrossSegments) return index;
     const items = index.items.filter((item) => item.segments?.includes(segment));
     return {
@@ -73,5 +81,5 @@ export default function useCatalogueIndex(acrossSegments = false): CatalogueInde
       categories: index.categories.filter((c) => c.divisionSlug === segment || items.some((i) => i.category === c.name))
         .map((c) => ({ ...c, divisionSlug: segment, count: items.filter((i) => i.category === c.name).length })),
     };
-  }, [index, segment, acrossSegments]);
+  }, [index, segment, acrossSegments, enabled]);
 }

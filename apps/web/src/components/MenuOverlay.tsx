@@ -10,6 +10,7 @@ import {
   type HeaderVariant,
 } from "./headerLayout";
 import useCatalogueIndex from "@/hooks/useCatalogueIndex";
+import type { CategoryMeta } from "@/data/equipment";
 import { hasJournal } from "@/data/launch";
 import { site, whatsappLink } from "@/data/site";
 
@@ -29,41 +30,17 @@ export const navLinks = [
 export default function MenuOverlay({
   onClose,
   align = "overlay",
+  menuCategories,
 }: {
   onClose: () => void;
   /** Which navbar variant opened this, so the header lands on that navbar's row. */
   align?: HeaderVariant;
+  menuCategories?: CategoryMeta[];
 }) {
-  const index = useCatalogueIndex();
+  const index = useCatalogueIndex(false, menuCategories === undefined);
   useScrollLock();
-
-  /**
-   * The category list, split by line of business once there is more than one
-   * carrying stock — the same rule the catalogue's own switcher follows, so a
-   * visitor never meets a heading here that the shop below does not have.
-   * A line with nothing published is dropped rather than listed at zero.
-   */
-  const categoryBlocks = (() => {
-    const lines = (index?.divisions ?? []).filter((d) => d.count > 0);
-    const categories = index?.categories ?? [];
-    const blocks =
-      lines.length > 1
-        ? lines.map((line) => ({
-            label: line.name,
-            categories: categories.filter((c) => c.divisionSlug === line.slug),
-          }))
-        : [
-            {
-              label: "Categories",
-              categories: categories.filter((c) =>
-                lines.some((line) => line.slug === c.divisionSlug)
-              ),
-            },
-          ];
-    // An empty catalogue — launch day, or the index still loading — gets no
-    // "Categories" heading over nothing.
-    return blocks.filter((block) => block.categories.length > 0);
-  })();
+  const categories = menuCategories ?? (index?.divisions.some((division) => division.count > 0) ? index.categories : []);
+  const loadingCategories = menuCategories === undefined && index === null;
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -147,16 +124,16 @@ export default function MenuOverlay({
           </nav>
 
           <div className="lg:w-80 shrink-0 flex flex-col gap-10">
-            {categoryBlocks.map((block) => (
-            <div key={block.label}>
+            {loadingCategories && <p role="status" className="text-sm text-muted">Loading categories…</p>}
+            {categories.length > 0 && <section aria-label="Categories">
               <div className="flex items-center space-x-3 mb-6">
                 <div className="w-5 h-1 rounded-full bg-accent"></div>
                 <span className="text-accent uppercase text-xs tracking-wider font-normal">
-                  {block.label}
+                  Categories
                 </span>
               </div>
               <ul className="flex flex-col gap-1">
-                {block.categories.map((category) => (
+                {categories.map((category) => (
                   <li key={category.name}>
                     <Link
                       href="/#catalogue"
@@ -181,8 +158,7 @@ export default function MenuOverlay({
                   </li>
                 ))}
               </ul>
-            </div>
-            ))}
+            </section>}
 
             <div className="bg-card rounded-[2rem] border border-border p-6">
               <div className="flex items-center space-x-3 mb-4">

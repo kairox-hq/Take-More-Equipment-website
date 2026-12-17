@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { motion } from "framer-motion";
+import type { CategoryMeta } from "@/data/equipment";
+import { preloadCatalogueIndex } from "@/hooks/useCatalogueIndex";
 import MenuOverlay from "./MenuOverlay";
 import SearchOverlay from "./SearchOverlay";
 import {
@@ -24,11 +25,25 @@ import {
  */
 export default function Navbar({
   variant = "overlay",
+  menuCategories,
 }: {
   variant?: HeaderVariant;
+  menuCategories?: CategoryMeta[];
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+
+  useEffect(() => {
+    // The homepage passes the categories it already renders in the catalogue.
+    if (menuCategories !== undefined) return;
+    const preload = () => { void preloadCatalogueIndex(); };
+    if (typeof window.requestIdleCallback === "function") {
+      const handle = window.requestIdleCallback(preload, { timeout: 1500 });
+      return () => window.cancelIdleCallback(handle);
+    }
+    const handle = window.setTimeout(preload, 250);
+    return () => window.clearTimeout(handle);
+  }, [menuCategories]);
 
   const position =
     variant === "overlay"
@@ -37,12 +52,7 @@ export default function Navbar({
 
   return (
     <>
-      <motion.nav
-        initial={{ y: -20, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
-        className={`${position} ${HEADER_TOP[variant]}`}
-      >
+      <nav className={`${position} ${HEADER_TOP[variant]}`}>
         <div className={headerRow(variant)}>
           <Link
             href="/"
@@ -134,6 +144,8 @@ export default function Navbar({
               type="button"
               onClick={() => setMenuOpen(true)}
               aria-label="Open menu"
+              aria-haspopup="dialog"
+              aria-expanded={menuOpen}
               className="glass-panel rounded-full w-10 h-10 flex flex-col justify-center items-center space-y-1 cursor-pointer hover:bg-white/10 transition-colors"
             >
               <span className="w-4 h-[1px] bg-white rounded-full"></span>
@@ -142,9 +154,9 @@ export default function Navbar({
             </button>
           </div>
         </div>
-      </motion.nav>
+      </nav>
 
-      {menuOpen && <MenuOverlay onClose={() => setMenuOpen(false)} align={variant} />}
+      {menuOpen && <MenuOverlay onClose={() => setMenuOpen(false)} align={variant} menuCategories={menuCategories} />}
       {searchOpen && <SearchOverlay onClose={() => setSearchOpen(false)} />}
     </>
   );

@@ -5,10 +5,11 @@ import { useSegment } from "./SegmentProvider";
 import { motion } from "framer-motion";
 import Navbar from "./Navbar";
 import Subheading from "./Subheading";
+import type { CategoryMeta } from "@/data/equipment";
 import { site, whatsappLink } from "@/data/site";
 
 // Hero Component
-export default function Hero() {
+export default function Hero({ menuCategories }: { menuCategories: CategoryMeta[] }) {
   const { segment } = useSegment();
   const home = segment === "homestaging";
   return (
@@ -258,7 +259,7 @@ export default function Hero() {
           overlay measures from. Inside the frame it was offset by the frame's
           own padding, and the logo slid by that much every time the menu
           opened. It still paints over the image; only its ruler changed. */}
-      <Navbar />
+      <Navbar menuCategories={menuCategories} />
     </div>
   );
 }
