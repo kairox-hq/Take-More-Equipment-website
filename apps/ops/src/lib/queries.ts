@@ -191,7 +191,7 @@ export async function getCosts(itemId: string) {
     "queries/getCosts",
     await client
       .from("item_costs")
-      .select("id, kind, amount_cents, note, incurred_on")
+      .select("id, kind, amount_cents, note, incurred_on, purchase_line_id")
       .eq("item_id", itemId)
       .order("incurred_on", { ascending: false })
   );

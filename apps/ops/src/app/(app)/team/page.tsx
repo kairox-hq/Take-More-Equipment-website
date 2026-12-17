@@ -6,6 +6,7 @@ import { Panel } from "@takemore/ui";
 import type { PersonRow } from "@/lib/activity";
 import TeamActivity from "./TeamActivity";
 import TeamManager from "./TeamManager";
+import PurchaseAccess from "./PurchaseAccess";
 
 export const dynamic = "force-dynamic";
 
@@ -41,6 +42,8 @@ export default async function TeamPage() {
   ]);
 
   const manages = canManageTeam(staff.role);
+
+  const permissions = manages ? await client.from("purchase_access").select("user_id") : null;
 
   // The owner's roster shows each person's email — it is what they type into
   // the login screen, and "which account is Thabo locked out of" is not a
@@ -102,6 +105,10 @@ export default async function TeamPage() {
           <Roster members={members} currentUserId={staff.userId} />
         )}
 
+        {manages && (
+          <PurchaseAccess members={members.filter(member => member.active && member.role !== "owner")}
+            allowed={permissions?.data?.map(row => row.user_id) ?? []} unavailable={!!permissions?.error} />
+        )}
         <TeamActivity entries={entries} people={people} />
       </div>
     </div>

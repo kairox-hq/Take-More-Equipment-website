@@ -40,7 +40,7 @@ export default function CostsPanel({
   unitCount = 1,
 }: {
   itemId: string;
-  costs: { id: string; kind: CostKind; amount_cents: number; note: string | null }[];
+  costs: { id: string; kind: CostKind; amount_cents: number; note: string | null; purchase_line_id: string | null }[];
   auctionCents: number | null;
   workshopCents: number | null;
   onFixedCostChange: (kind: "auction" | "workshop", cents: number | null) => void;
@@ -131,7 +131,7 @@ export default function CostsPanel({
             {ledger.map((cost) => (
               <li key={cost.id} className="flex items-center justify-between gap-3 py-2">
                 <div className="min-w-0">
-                  <p className="text-sm font-light">{COST_KIND_LABELS[cost.kind]}</p>
+                  <p className="text-sm font-light">{cost.purchase_line_id ? "Purchase costs" : COST_KIND_LABELS[cost.kind]}</p>
                   {cost.note && (
                     <p className="text-[11px] font-light text-muted truncate">{cost.note}</p>
                   )}
@@ -140,13 +140,13 @@ export default function CostsPanel({
                   <span className="text-sm font-light tabular-nums">
                     {rands(cost.amount_cents)}
                   </span>
-                  <button
+                  {!cost.purchase_line_id && <button
                     onClick={() => remove(cost.id)}
                     aria-label="Remove"
                     className="text-muted hover:text-status-sold transition-colors"
                   >
                     <iconify-icon icon="solar:trash-bin-trash-linear" width="14" height="14" noobserver="" />
-                  </button>
+                  </button>}
                 </div>
               </li>
             ))}

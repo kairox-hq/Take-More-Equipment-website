@@ -595,7 +595,8 @@ export async function deleteItem(
       .is("private_notes", null)
       .select("id");
 
-    if (error) return { ok: false, error: humanise(error.message) };
+    // A purchase may have linked the stock since the reads above. Keep the stock record and its history.
+    if (error && error.code !== "23503") return { ok: false, error: humanise(error.message) };
 
     if (gone?.length) {
       // Its own lines on the timeline go with it, for the reason discardOrder()

@@ -230,3 +230,13 @@ export async function setActive(userId: string, active: boolean): Promise<TeamRe
   revalidatePath("/team");
   return { ok: true };
 }
+
+export async function setPurchaseAccess(userId: string, allow: boolean): Promise<TeamResult> {
+  const staff = await requireStaff();
+  if (!canManageTeam(staff.role)) return { ok: false, error: "Owners only." };
+  const client = await supabase();
+  const { error } = await client.rpc("set_purchase_access", { p_user_id: userId, p_allow: allow });
+  if (error) return { ok: false, error: "Could not change Purchases access." };
+  revalidatePath("/team");
+  return { ok: true };
+}

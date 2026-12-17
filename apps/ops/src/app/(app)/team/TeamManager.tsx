@@ -108,7 +108,7 @@ export default function TeamManager({
         </Panel>
       )}
 
-      <Panel title="Everyone" subtitle="Everybody here can do everything.">
+      <Panel title="Everyone" subtitle="Approved staff can use OPS. Owners assign access to Purchases separately.">
         <ul className="divide-y divide-white/5">
           {members.map((member) => (
             <MemberRow

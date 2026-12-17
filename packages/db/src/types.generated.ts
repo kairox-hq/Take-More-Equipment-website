@@ -397,7 +397,9 @@ export type Database = {
           kind: Database["public"]["Enums"]["cost_kind"]
           labour_hours: number | null
           note: string | null
+          purchase_line_id: string | null
         }
+        ComputedFields: never
         Insert: {
           amount_cents: number
           created_at?: string
@@ -408,6 +410,7 @@ export type Database = {
           kind: Database["public"]["Enums"]["cost_kind"]
           labour_hours?: number | null
           note?: string | null
+          purchase_line_id?: string | null
         }
         Update: {
           amount_cents?: number
@@ -419,6 +422,7 @@ export type Database = {
           kind?: Database["public"]["Enums"]["cost_kind"]
           labour_hours?: number | null
           note?: string | null
+          purchase_line_id?: string | null
         }
         Relationships: [
           {
@@ -448,6 +452,20 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "public_items"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "item_costs_purchase_line_id_fkey"
+            columns: ["purchase_line_id"]
+            isOneToOne: true
+            referencedRelation: "purchase_lines"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "item_costs_purchase_line_id_fkey"
+            columns: ["purchase_line_id"]
+            isOneToOne: true
+            referencedRelation: "purchase_register_entries"
+            referencedColumns: ["line_id"]
           },
         ]
       }
@@ -1762,6 +1780,559 @@ export type Database = {
           },
         ]
       }
+      purchase_access: {
+        Row: {
+          granted_at: string
+          granted_by: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          granted_at?: string
+          granted_by?: string | null
+          user_id: string
+        }
+        Update: {
+          granted_at?: string
+          granted_by?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "purchase_access_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "staff_profiles"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      purchase_audit: {
+        Row: {
+          action: string
+          actor_id: string | null
+          actor_name: string | null
+          after_state: Json | null
+          before_state: Json | null
+          entity: string
+          happened_at: string
+          id: string
+          purchase_id: string | null
+          seller_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          actor_id?: string | null
+          actor_name?: string | null
+          after_state?: Json | null
+          before_state?: Json | null
+          entity: string
+          happened_at?: string
+          id?: string
+          purchase_id?: string | null
+          seller_id?: string | null
+        }
+        Update: {
+          action?: string
+          actor_id?: string | null
+          actor_name?: string | null
+          after_state?: Json | null
+          before_state?: Json | null
+          entity?: string
+          happened_at?: string
+          id?: string
+          purchase_id?: string | null
+          seller_id?: string | null
+        }
+        Relationships: []
+      }
+      purchase_documents: {
+        Row: {
+          archived_reason: string | null
+          category: string
+          content_type: string
+          created_at: string
+          file_name: string
+          id: string
+          line_id: string | null
+          object_key: string
+          purchase_id: string
+          ready_at: string | null
+          size_bytes: number
+          uploaded_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          archived_reason?: string | null
+          category: string
+          content_type: string
+          created_at?: string
+          file_name: string
+          id: string
+          line_id?: string | null
+          object_key?: never
+          purchase_id: string
+          ready_at?: string | null
+          size_bytes: number
+          uploaded_by?: string | null
+        }
+        Update: {
+          archived_reason?: string | null
+          category?: string
+          content_type?: string
+          created_at?: string
+          file_name?: string
+          id?: string
+          line_id?: string | null
+          object_key?: never
+          purchase_id?: string
+          ready_at?: string | null
+          size_bytes?: number
+          uploaded_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "purchase_documents_line_id_purchase_id_fkey"
+            columns: ["line_id", "purchase_id"]
+            isOneToOne: false
+            referencedRelation: "purchase_lines"
+            referencedColumns: ["id", "purchase_id"]
+          },
+          {
+            foreignKeyName: "purchase_documents_purchase_id_fkey"
+            columns: ["purchase_id"]
+            isOneToOne: false
+            referencedRelation: "purchase_register_entries"
+            referencedColumns: ["purchase_id"]
+          },
+          {
+            foreignKeyName: "purchase_documents_purchase_id_fkey"
+            columns: ["purchase_id"]
+            isOneToOne: false
+            referencedRelation: "purchases"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      purchase_forms: {
+        Row: {
+          id: string
+          issued_at: string
+          issued_by: string | null
+          purchase_id: string
+          revision: number
+          snapshot: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          issued_at?: string
+          issued_by?: string | null
+          purchase_id: string
+          revision: number
+          snapshot: NonNullable<Json>
+        }
+        Update: {
+          id?: string
+          issued_at?: string
+          issued_by?: string | null
+          purchase_id?: string
+          revision?: number
+          snapshot?: NonNullable<Json>
+        }
+        Relationships: [
+          {
+            foreignKeyName: "purchase_forms_purchase_id_fkey"
+            columns: ["purchase_id"]
+            isOneToOne: false
+            referencedRelation: "purchase_register_entries"
+            referencedColumns: ["purchase_id"]
+          },
+          {
+            foreignKeyName: "purchase_forms_purchase_id_fkey"
+            columns: ["purchase_id"]
+            isOneToOne: false
+            referencedRelation: "purchases"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      purchase_lines: {
+        Row: {
+          brand: string | null
+          cleaning_cents: number
+          condition: string
+          created_at: string
+          description: string
+          id: string
+          identifying_features: string
+          item_id: string
+          model: string | null
+          other_cents: number
+          other_note: string | null
+          paper_item_number: string | null
+          posts_to_stock: boolean
+          price_cents: number | null
+          purchase_id: string
+          quantity: number
+          repairs_cents: number
+          repairs_note: string | null
+          separate_costs_cents: number | null
+          stock_code: string
+          total_cost_cents: number | null
+          transport_cents: number
+          updated_at: string
+          void_reason: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          brand?: string | null
+          cleaning_cents?: number
+          condition: string
+          created_at?: string
+          description: string
+          id: string
+          identifying_features: string
+          item_id: string
+          model?: string | null
+          other_cents?: number
+          other_note?: string | null
+          paper_item_number?: string | null
+          posts_to_stock?: boolean
+          price_cents?: number | null
+          purchase_id: string
+          quantity: number
+          repairs_cents?: number
+          repairs_note?: string | null
+          separate_costs_cents?: never
+          stock_code: string
+          total_cost_cents?: never
+          transport_cents?: number
+          updated_at?: string
+          void_reason?: string | null
+        }
+        Update: {
+          brand?: string | null
+          cleaning_cents?: number
+          condition?: string
+          created_at?: string
+          description?: string
+          id?: string
+          identifying_features?: string
+          item_id?: string
+          model?: string | null
+          other_cents?: number
+          other_note?: string | null
+          paper_item_number?: string | null
+          posts_to_stock?: boolean
+          price_cents?: number | null
+          purchase_id?: string
+          quantity?: number
+          repairs_cents?: number
+          repairs_note?: string | null
+          separate_costs_cents?: never
+          stock_code?: string
+          total_cost_cents?: never
+          transport_cents?: number
+          updated_at?: string
+          void_reason?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "purchase_lines_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "item_analytics"
+            referencedColumns: ["item_id"]
+          },
+          {
+            foreignKeyName: "purchase_lines_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "item_economics"
+            referencedColumns: ["item_id"]
+          },
+          {
+            foreignKeyName: "purchase_lines_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "purchase_lines_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "public_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "purchase_lines_purchase_id_fkey"
+            columns: ["purchase_id"]
+            isOneToOne: false
+            referencedRelation: "purchase_register_entries"
+            referencedColumns: ["purchase_id"]
+          },
+          {
+            foreignKeyName: "purchase_lines_purchase_id_fkey"
+            columns: ["purchase_id"]
+            isOneToOne: false
+            referencedRelation: "purchases"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      purchase_payments: {
+        Row: {
+          amount_cents: number
+          id: string
+          method: string
+          paid_at: string
+          purchase_id: string
+          recorded_at: string
+          recorded_by: string | null
+          reference: string | null
+          void_reason: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          amount_cents: number
+          id: string
+          method: string
+          paid_at: string
+          purchase_id: string
+          recorded_at?: string
+          recorded_by?: string | null
+          reference?: string | null
+          void_reason?: string | null
+        }
+        Update: {
+          amount_cents?: number
+          id?: string
+          method?: string
+          paid_at?: string
+          purchase_id?: string
+          recorded_at?: string
+          recorded_by?: string | null
+          reference?: string | null
+          void_reason?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "purchase_payments_purchase_id_fkey"
+            columns: ["purchase_id"]
+            isOneToOne: false
+            referencedRelation: "purchase_register_entries"
+            referencedColumns: ["purchase_id"]
+          },
+          {
+            foreignKeyName: "purchase_payments_purchase_id_fkey"
+            columns: ["purchase_id"]
+            isOneToOne: false
+            referencedRelation: "purchases"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      purchase_sellers: {
+        Row: {
+          address: string
+          created_at: string
+          document_key: string | null
+          document_number: string
+          document_type: string
+          email: string | null
+          full_name: string
+          id: string
+          issuing_country: string
+          telephone: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          address: string
+          created_at?: string
+          document_key?: never
+          document_number: string
+          document_type: string
+          email?: string | null
+          full_name: string
+          id?: string
+          issuing_country: string
+          telephone: string
+          updated_at?: string
+        }
+        Update: {
+          address?: string
+          created_at?: string
+          document_key?: never
+          document_number?: string
+          document_type?: string
+          email?: string | null
+          full_name?: string
+          id?: string
+          issuing_country?: string
+          telephone?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      purchase_units: {
+        Row: {
+          disposal_details: string | null
+          disposal_recipient: Json | null
+          disposal_sold_at: string | null
+          disposal_staff: string | null
+          disposed_at: string | null
+          item_id: string
+          line_id: string
+          purchase_id: string
+          released_at: string | null
+          unit_code: string
+          unit_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          disposal_details?: string | null
+          disposal_recipient?: Json | null
+          disposal_sold_at?: string | null
+          disposal_staff?: string | null
+          disposed_at?: string | null
+          item_id: string
+          line_id: string
+          purchase_id: string
+          released_at?: string | null
+          unit_code: string
+          unit_id: string
+        }
+        Update: {
+          disposal_details?: string | null
+          disposal_recipient?: Json | null
+          disposal_sold_at?: string | null
+          disposal_staff?: string | null
+          disposed_at?: string | null
+          item_id?: string
+          line_id?: string
+          purchase_id?: string
+          released_at?: string | null
+          unit_code?: string
+          unit_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "purchase_units_line_id_item_id_fkey"
+            columns: ["line_id", "item_id"]
+            isOneToOne: false
+            referencedRelation: "purchase_lines"
+            referencedColumns: ["id", "item_id"]
+          },
+          {
+            foreignKeyName: "purchase_units_line_id_purchase_id_fkey"
+            columns: ["line_id", "purchase_id"]
+            isOneToOne: false
+            referencedRelation: "purchase_lines"
+            referencedColumns: ["id", "purchase_id"]
+          },
+          {
+            foreignKeyName: "purchase_units_unit_id_item_id_fkey"
+            columns: ["unit_id", "item_id"]
+            isOneToOne: false
+            referencedRelation: "consignment_unit_accounts"
+            referencedColumns: ["unit_id", "item_id"]
+          },
+          {
+            foreignKeyName: "purchase_units_unit_id_item_id_fkey"
+            columns: ["unit_id", "item_id"]
+            isOneToOne: false
+            referencedRelation: "item_units"
+            referencedColumns: ["id", "item_id"]
+          },
+          {
+            foreignKeyName: "purchase_units_unit_id_item_id_fkey"
+            columns: ["unit_id", "item_id"]
+            isOneToOne: false
+            referencedRelation: "unit_costs"
+            referencedColumns: ["id", "item_id"]
+          },
+        ]
+      }
+      purchases: {
+        Row: {
+          balance_cents: number | null
+          created_at: string
+          created_by: string | null
+          id: string
+          identity_check: string
+          number: number
+          paid_cents: number
+          paper_reference: string | null
+          price_cents: number
+          purchase_number: string | null
+          purchased_at: string
+          seller_id: string
+          seller_snapshot: NonNullable<Json>
+          staff_id: string | null
+          staff_name: string
+          updated_at: string
+          void_reason: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          balance_cents?: never
+          created_at?: string
+          created_by?: string | null
+          id: string
+          identity_check: string
+          number: number
+          paid_cents?: number
+          paper_reference?: string | null
+          price_cents: number
+          purchase_number?: never
+          purchased_at: string
+          seller_id: string
+          seller_snapshot: NonNullable<Json>
+          staff_id?: string | null
+          staff_name: string
+          updated_at?: string
+          void_reason?: string | null
+        }
+        Update: {
+          balance_cents?: never
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          identity_check?: string
+          number?: number
+          paid_cents?: number
+          paper_reference?: string | null
+          price_cents?: number
+          purchase_number?: never
+          purchased_at?: string
+          seller_id?: string
+          seller_snapshot?: NonNullable<Json>
+          staff_id?: string | null
+          staff_name?: string
+          updated_at?: string
+          void_reason?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "purchases_seller_id_fkey"
+            columns: ["seller_id"]
+            isOneToOne: false
+            referencedRelation: "purchase_sellers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "purchases_staff_id_fkey"
+            columns: ["staff_id"]
+            isOneToOne: false
+            referencedRelation: "staff_profiles"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
       quote_lines: {
         Row: {
           description: string
@@ -2304,6 +2875,77 @@ export type Database = {
           },
         ]
       }
+      purchase_register_entries: {
+        Row: {
+          balance_cents: number | null
+          brand: string | null
+          buyer_name: string | null
+          buyer_phone: string | null
+          condition: string | null
+          description: string | null
+          disposal_details: string | null
+          disposal_recipient: Json | null
+          disposal_staff: string | null
+          disposed_at: string | null
+          has_identity_copy: boolean | null
+          has_signed_form: boolean | null
+          identifying_features: string | null
+          identity_check: string | null
+          line_id: string | null
+          line_price_cents: number | null
+          model: string | null
+          paid_cents: number | null
+          paper_item_number: string | null
+          paper_reference: string | null
+          price_cents: number | null
+          purchase_id: string | null
+          purchase_number: string | null
+          purchased_at: string | null
+          quantity: number | null
+          sale_reference: string | null
+          seller_snapshot: Json | null
+          sold_at: string | null
+          staff_name: string | null
+          stock_code: string | null
+          stock_status: Database["public"]["Enums"]["item_status"] | null
+          unit_code: string | null
+          unit_id: string | null
+          void_reason: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
+      purchase_unit_register: {
+        Row: {
+          buyer_name: string | null
+          buyer_phone: string | null
+          disposal_details: string | null
+          disposal_recipient: Json | null
+          disposal_staff: string | null
+          disposed_at: string | null
+          item_deleted_at: string | null
+          line_id: string | null
+          purchase_id: string | null
+          released_at: string | null
+          retired_at: string | null
+          sale_price_cents: number | null
+          sale_reference: string | null
+          sold_at: string | null
+          stock_status: Database["public"]["Enums"]["item_status"] | null
+          unit_code: string | null
+          unit_id: string | null
+        }
+        ComputedFields: never
+        Relationships: [
+          {
+            foreignKeyName: "purchase_units_line_id_purchase_id_fkey"
+            columns: ["line_id", "purchase_id"]
+            isOneToOne: false
+            referencedRelation: "purchase_lines"
+            referencedColumns: ["id", "purchase_id"]
+          },
+        ]
+      }
       public_items: {
         Row: {
           availability: string | null
@@ -2391,6 +3033,119 @@ export type Database = {
       }
     }
     Functions: {
+      archive_purchase_document: {
+        Args: { p_document_id: string; p_purchase_id: string; p_reason: string }
+        Returns: undefined
+      }
+      can_access_purchases: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      find_purchase_sellers: {
+        Args: { p_query: string }
+        Returns: {
+          document_end: string
+          document_type: string
+          full_name: string
+          id: string
+          phone_end: string
+        }[]
+      }
+      find_purchases: {
+        Args: {
+          p_from?: string
+          p_limit?: number
+          p_offset?: number
+          p_query: string
+          p_to?: string
+        }
+        Returns: {
+          balance_cents: number
+          id: string
+          is_void: boolean
+          paid_cents: number
+          paper_reference: string
+          price_cents: number
+          purchase_number: string
+          purchased_at: string
+          seller_name: string
+        }[]
+      }
+      finish_purchase_document: {
+        Args: { p_document_id: string; p_purchase_id: string }
+        Returns: undefined
+      }
+      issue_purchase_form: { Args: { p_purchase_id: string }; Returns: string }
+      log_purchase_download: {
+        Args: { p_action: string; p_entity_id?: string; p_purchase_id?: string }
+        Returns: undefined
+      }
+      purchase_archive_manifest: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      record_purchase_disposal: {
+        Args: {
+          p_at: string
+          p_details: string
+          p_line_id: string
+          p_purchase_id: string
+          p_recipient: Json
+          p_unit_id: string
+        }
+        Returns: undefined
+      }
+      record_purchase_payment: {
+        Args: { p_data: Json; p_purchase_id: string; p_request_id: string }
+        Returns: string
+      }
+      remove_purchase_line: {
+        Args: { p_line_id: string; p_purchase_id: string; p_reason: string }
+        Returns: undefined
+      }
+      reserve_purchase_document: {
+        Args: { p_data: Json; p_purchase_id: string; p_request_id: string }
+        Returns: {
+          archived_reason: string | null
+          category: string
+          content_type: string
+          created_at: string
+          file_name: string
+          id: string
+          line_id: string | null
+          object_key: string
+          purchase_id: string
+          ready_at: string | null
+          size_bytes: number
+          uploaded_by: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "purchase_documents"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      reverse_purchase_payment: {
+        Args: { p_payment_id: string; p_purchase_id: string; p_reason: string }
+        Returns: undefined
+      }
+      save_purchase: {
+        Args: { p_data: Json; p_edit: boolean; p_request_id: string }
+        Returns: string
+      }
+      save_purchase_line: {
+        Args: { p_data: Json; p_purchase_id: string; p_request_id: string }
+        Returns: string
+      }
+      set_purchase_access: {
+        Args: { p_allow: boolean; p_user_id: string }
+        Returns: undefined
+      }
+      void_purchase: {
+        Args: { p_purchase_id: string; p_reason: string }
+        Returns: undefined
+      }
       add_quote_units: {
         Args: { p_quote_id: string; p_quantity: number; p_code?: string; p_item_id?: string }
         Returns: string[]

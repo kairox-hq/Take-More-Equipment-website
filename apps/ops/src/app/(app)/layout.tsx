@@ -1,6 +1,7 @@
 import Shell from "@/components/Shell";
 import { requireStaff, supabase } from "@/lib/supabase";
 import { countQueuedOutreach } from "@/lib/leads";
+import { hasPurchaseAccess } from "@/lib/purchases";
 import { canManageTeam } from "@takemore/core";
 
 /**
@@ -24,7 +25,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // check (the role decides whether to ask at all) but rides in the same
   // Promise.all, so it overlaps the queue count instead of waiting behind it.
   const staffPromise = requireStaff();
-  const [staff, queuedCount, pendingCount] = await Promise.all([
+  const [staff, queuedCount, pendingCount, purchasesAllowed] = await Promise.all([
     staffPromise,
     countQueuedOutreach(),
     staffPromise.then(async (s) => {
@@ -36,10 +37,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         .is("approved_at", null);
       return count ?? 0;
     }),
+    staffPromise.then(() => hasPurchaseAccess()),
   ]);
 
   return (
-    <Shell staff={staff} pendingCount={pendingCount} queuedCount={queuedCount}>
+    <Shell staff={staff} pendingCount={pendingCount} queuedCount={queuedCount} purchasesAllowed={purchasesAllowed}>
       {children}
     </Shell>
   );

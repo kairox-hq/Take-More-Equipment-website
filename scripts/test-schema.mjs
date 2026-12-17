@@ -1872,6 +1872,147 @@ await revisedCatalogue.query("insert into public.item_tags(item_id,tag_id) selec
 check('the new item matches once it has the explicitly chosen tag',await legacyMatch(migratedInterests.headboard,newStock.headboard));
 await revisedCatalogue.close();
 
+console.log("\nPRIVATE PURCHASE REGISTER");
+const purchaseDb = await build();
+const purchaseOwner = await signIn(purchaseDb, "owner");
+const { id: purchaseStaff } = await one(purchaseDb, "insert into auth.users(email) values ('purchase-staff@example.test') returning id");
+const { id: backupReader } = await one(purchaseDb, "insert into auth.users(email) values ('purchase-backup@example.test') returning id");
+await purchaseDb.query(
+  "insert into public.staff_profiles(user_id, full_name, role, approved_at) values ($1, 'Purchase Test Staff', 'staff', now())",
+  [purchaseStaff]
+);
+await purchaseDb.query("insert into app.purchase_backup_readers(user_id) values ($1)", [backupReader]);
+const becomePurchaseUser = async id => {
+  await purchaseDb.exec("reset role");
+  await purchaseDb.query("select set_config('request.jwt.claim.sub', $1, false)", [id]);
+  await purchaseDb.exec("set role authenticated");
+};
+const rejectsPurchase = async (sql, args = []) => {
+  try { await purchaseDb.query(sql, args); return false; } catch { return true; }
+};
+await becomePurchaseUser(purchaseOwner);
+const { id: sellerId } = await one(purchaseDb, `insert into public.purchase_sellers
+  (full_name, document_type, issuing_country, document_number, address, telephone)
+  values ('Sample Seller', 'id', 'ZA', 'TEST-0123', '1 Sample Street', '0800000000') returning id`);
+check("seller search masks the document", (await one(purchaseDb,
+  "select document_end from public.find_purchase_sellers('TEST-0123')")).document_end === "0123");
+check("normalised seller documents cannot be entered twice", await rejectsPurchase(`insert into public.purchase_sellers
+  (full_name, document_type, issuing_country, document_number, address, telephone)
+  values ('Sample Duplicate', 'id', 'ZA', 'test 0123', '1 Sample Street', '0800000000')`));
+const batchId = crypto.randomUUID();
+const createPurchase = (id, input) => purchaseDb.query("select public.save_purchase($1, $2::jsonb, false)", [id, JSON.stringify(input)]);
+const inputPurchase = {
+  seller_id: sellerId, staff_id: purchaseOwner, purchased_at: "2026-01-02T12:00:00+02:00",
+  identity_check: "original_id", price_cents: 120000, initial_paid_cents: 10000, initial_method: "eft", initial_reference: "Test payment",
+};
+check("an invalid first payment fails without saving a batch", await rejectsPurchase(
+  "select public.save_purchase($1, $2::jsonb, false)",
+  [crypto.randomUUID(), JSON.stringify({ ...inputPurchase, initial_paid_cents: 150000 })]
+));
+await createPurchase(batchId, inputPurchase);
+await createPurchase(batchId, inputPurchase);
+const initialPurchase = await one(purchaseDb, "select purchase_number, paid_cents, balance_cents from public.purchases where id=$1", [batchId]);
+check("first batch is P0003 and a retry keeps the original number and payment",
+  initialPurchase.purchase_number === "P0003" && num(initialPurchase.paid_cents) === 10000 && num(initialPurchase.balance_cents) === 110000);
+const secondBatch = crypto.randomUUID();
+await createPurchase(secondBatch, { ...inputPurchase, initial_paid_cents: 0 });
+check("next batch is P0004", (await one(purchaseDb, "select purchase_number from public.purchases where id=$1", [secondBatch])).purchase_number === "P0004");
+
+await becomePurchaseUser(purchaseStaff);
+check("ordinary staff cannot read private purchases",
+  !(await one(purchaseDb, "select public.can_access_purchases() access")).access &&
+  (await all(purchaseDb, "select id from public.purchases")).length === 0);
+await purchaseDb.exec("set role anon");
+check("anonymous callers cannot read purchases or call purchase RPCs",
+  await rejectsPurchase("select id from public.purchases") && await rejectsPurchase("select public.can_access_purchases()"));
+await becomePurchaseUser(purchaseStaff);
+check("staff cannot grant themselves purchase access", await rejectsPurchase("select public.set_purchase_access($1,true)", [purchaseStaff]));
+await becomePurchaseUser(purchaseOwner);
+await purchaseDb.query("select public.set_purchase_access($1,true)", [purchaseStaff]);
+await becomePurchaseUser(purchaseStaff);
+check("owner can grant access to approved staff", (await one(purchaseDb, "select public.can_access_purchases() access")).access);
+
+const purchaseLineId = crypto.randomUUID();
+const lineData = {
+  segment: "industrial-kitchen", description: "Synthetic mixer", brand: "Test", model: "S",
+  condition: "Used", identifying_features: "Test identification", quantity: 2, price_cents: 120000,
+  transport_cents: 2000, cleaning_cents: 3000, repairs_cents: 1000, repairs_note: "Synthetic repair",
+};
+const savePurchaseItem = (line, purchase, data) =>
+  purchaseDb.query("select public.save_purchase_line($1, $2, $3::jsonb)", [line, purchase, JSON.stringify(data)]);
+await savePurchaseItem(purchaseLineId, batchId, lineData);
+await savePurchaseItem(purchaseLineId, batchId, lineData);
+const booked = await one(purchaseDb, `select l.item_id, l.quantity, l.total_cost_cents, c.amount_cents
+  from public.purchase_lines l join public.item_costs c on c.purchase_line_id=l.id where l.id=$1`, [purchaseLineId]);
+check("new stock records two units and a single cost in the stock ledger",
+  booked.quantity === 2 && num(booked.total_cost_cents) === 126000 && num(booked.amount_cents) === 126000);
+await purchaseDb.query("delete from public.item_costs where purchase_line_id=$1", [purchaseLineId]);
+check("staff cannot remove a cost owned by a purchase", (await one(purchaseDb,
+  "select count(*) n from public.item_costs where purchase_line_id=$1", [purchaseLineId])).n === 1);
+
+await purchaseDb.exec("reset role");
+const { id: soldItem } = await one(purchaseDb, `insert into public.items(title,stock_quantity,status,sold_at,sale_price_cents)
+  values ('Historic test item',1,'sold','2026-01-04 10:00Z',200000) returning id`);
+const saleBeforeLink = await one(purchaseDb,
+  "update public.item_units set sold_at='2026-01-04 10:00Z', sale_price_cents=200000 where item_id=$1 returning *", [soldItem]);
+await purchaseDb.query("insert into public.item_costs(item_id,kind,amount_cents) values ($1,'auction',10000)", [soldItem]);
+await becomePurchaseUser(purchaseStaff);
+const historicalLine = {
+  ...lineData, item_id: soldItem, unit_ids: [saleBeforeLink.id], description: "Historic test item",
+  price_cents: null,
+};
+await savePurchaseItem(crypto.randomUUID(), secondBatch, historicalLine);
+const saleAfterLink = await one(purchaseDb, "select * from public.item_units where item_id=$1", [soldItem]);
+check("linking a sold unit preserves its physical row, sale price and date",
+  JSON.stringify(saleBeforeLink) === JSON.stringify(saleAfterLink) && saleAfterLink.sold_at !== null);
+check("linking sold stock preserves existing costs", num((await one(purchaseDb,
+  "select sum(amount_cents) amount from public.item_costs where item_id=$1", [soldItem])).amount) === 10000);
+check("a physical unit cannot be assigned to two purchases", await rejectsPurchase(
+  "select public.save_purchase_line($1,$2,$3::jsonb)", [crypto.randomUUID(), batchId, JSON.stringify(historicalLine)]
+));
+const { code: soldCode } = saleAfterLink;
+const matchingPurchases = await purchaseDb.query("select * from public.find_purchases($1, null, null, 0, 30)", [soldCode]);
+check("the purchase can be found by the code of a sold unit", matchingPurchases.rows.some(purchase => purchase.id === secondBatch));
+const firstForm = await one(purchaseDb, "select public.issue_purchase_form($1) id", [batchId]);
+const retryForm = await one(purchaseDb, "select public.issue_purchase_form($1) id", [batchId]);
+check("reprinting reuses an issued snapshot with the purchase number", firstForm.id === retryForm.id &&
+  (await one(purchaseDb, "select snapshot->>'number' number from public.purchase_forms where id=$1", [firstForm.id])).number === "P0003");
+check("payments reject invalid dates even through the RPC", await rejectsPurchase(
+  "select public.record_purchase_payment($1,$2,$3::jsonb)",
+  [crypto.randomUUID(), batchId, JSON.stringify({ amount_cents: 100, paid_at: "infinity", method: "cash" })]
+));
+
+const documentId = crypto.randomUUID();
+await purchaseDb.query("select public.reserve_purchase_document($1,$2,$3::jsonb)", [
+  documentId, batchId, JSON.stringify({ category: "signed_form", file_name: "Synthetic.pdf", content_type: "application/pdf", size_bytes: 100 }),
+]);
+const objectKey = `${batchId}/${documentId}`;
+const objectMeta = JSON.stringify({ size: 100, mimetype: "application/pdf" });
+await purchaseDb.query("insert into storage.objects(bucket_id,name,metadata) values ('purchase-evidence',$1,$2::jsonb)", [objectKey, objectMeta]);
+check("staff cannot read or sign evidence through Storage", (await all(purchaseDb,
+  "select id from storage.objects where bucket_id='purchase-evidence'")).length === 0);
+check("document readiness requires the backup copy", await rejectsPurchase("select public.finish_purchase_document($1,$2)", [batchId, documentId]));
+await purchaseDb.exec("reset role");
+await purchaseDb.query("insert into storage.objects(bucket_id,name,metadata) values ('purchase-evidence-backups',$1,$2::jsonb)", [objectKey, objectMeta]);
+await becomePurchaseUser(purchaseStaff);
+await purchaseDb.query("select public.finish_purchase_document($1,$2)", [batchId, documentId]);
+check("both copies make the signed form available in the restricted register",
+  (await one(purchaseDb, "select has_signed_form, has_identity_copy from public.purchase_register_entries where purchase_id=$1 limit 1", [batchId])).has_signed_form);
+check("ordinary purchase users cannot request the backup manifest", await rejectsPurchase("select public.purchase_archive_manifest()"));
+await becomePurchaseUser(backupReader);
+const manifest = await one(purchaseDb, "select public.purchase_archive_manifest() manifest");
+check("archive identity reads the ready backup while staying outside OPS and CRM",
+  manifest.manifest.purchases.length === 2 && (await all(purchaseDb, "select id from public.purchases")).length === 0 &&
+  (await all(purchaseDb, "select id from public.leads")).length === 0 &&
+  (await all(purchaseDb, "select id from storage.objects where bucket_id='purchase-evidence'")).length === 0 &&
+  (await all(purchaseDb, "select id from storage.objects where bucket_id='purchase-evidence-backups'")).length === 1);
+await becomePurchaseUser(purchaseOwner);
+await purchaseDb.query("select public.set_purchase_access($1,false)", [purchaseStaff]);
+await becomePurchaseUser(purchaseStaff);
+check("revocation immediately removes access from an existing session", !(await one(purchaseDb,
+  "select public.can_access_purchases() access")).access);
+await purchaseDb.close();
+
 console.log(`\n${passed} passed, ${failures.length} failed`);
 if (failures.length) {
   console.log("\nFailures:");

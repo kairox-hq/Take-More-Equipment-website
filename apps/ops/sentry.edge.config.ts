@@ -17,7 +17,9 @@ Sentry.init({
   beforeSend(event) {
     if (event.extra) event.extra = scrub(event.extra) as typeof event.extra;
     if (event.request?.data) {
-      event.request.data = scrub(event.request.data) as typeof event.request.data;
+      const path = event.request.url?.split("?")[0] ?? "";
+      if (/\/(?:api\/)?purchases(?:\/|$)/.test(path)) delete event.request.data;
+      else event.request.data = scrub(event.request.data) as typeof event.request.data;
     }
     if (event.request?.query_string) delete event.request.query_string;
     if (event.request?.cookies) delete event.request.cookies;

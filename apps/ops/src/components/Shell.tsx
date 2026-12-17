@@ -46,6 +46,12 @@ const TEAM: NavItem = {
  * header next to the globe, and — the way it is actually reached — behind New,
  * which asks whether you are starting a sale or booking in a machine.
  */
+const PURCHASES: NavItem = {
+  href: "/purchases",
+  label: "Purchases",
+  icon: "solar:box-linear",
+};
+
 const ORDERS: NavItem = {
   href: "/orders",
   label: "Orders",
@@ -126,6 +132,7 @@ export default function Shell({
   staff,
   pendingCount = 0,
   queuedCount = 0,
+  purchasesAllowed = false,
   children,
 }: {
   staff: Session;
@@ -133,13 +140,14 @@ export default function Shell({
   pendingCount?: number;
   /** Stock matches waiting for somebody to send or dismiss. */
   queuedCount?: number;
+  purchasesAllowed?: boolean;
   children: React.ReactNode;
 }) {
   const nav = navFor(staff.role, pendingCount, queuedCount);
   // The rail has room for what the bottom bar cannot hold. Team appears here
   // for everyone who did not already get it above — the log on it is readable
   // by any staff member, and always has been.
-  const rail = [...nav, ORDERS, ...(canManageTeam(staff.role) ? [] : [TEAM]), WEBSITE];
+  const rail = [...nav, ORDERS, ...(purchasesAllowed ? [PURCHASES] : []), ...(canManageTeam(staff.role) ? [] : [TEAM]), WEBSITE];
 
   return (
     <div className="min-h-dvh flex flex-col md:flex-row">
@@ -253,6 +261,17 @@ export default function Shell({
           >
             <iconify-icon icon={ORDERS.icon} width="18" height="18" noobserver="" />
           </NavLink>
+          {purchasesAllowed && (
+            <NavLink
+              href={PURCHASES.href}
+              ariaLabel="Purchases"
+              className="transition-colors flex items-center"
+              idle="text-muted active:text-accent"
+              active="text-accent"
+            >
+              <iconify-icon icon={PURCHASES.icon} width="18" height="18" noobserver="" />
+            </NavLink>
+          )}
           <NavLink
             href={WEBSITE.href}
             ariaLabel="View the website"
