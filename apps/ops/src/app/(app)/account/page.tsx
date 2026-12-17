@@ -1,6 +1,7 @@
 import { requireStaff } from "@/lib/supabase";
 import { ROLE_LABELS } from "@takemore/core";
 import { Panel } from "@takemore/ui";
+import { OpsInstallLink } from "@/components/OpsInstall";
 import PasswordForm from "./PasswordForm";
 import SignOutEverywhere from "./SignOutEverywhere";
 
@@ -21,9 +22,10 @@ export default async function AccountPage() {
     <div className="max-w-lg">
       <header className="mb-6">
         <h1 className="text-xl md:text-2xl font-medium tracking-tight">Account</h1>
-        <p className="text-sm font-light text-muted mt-1">
+        <p className="text-sm font-light text-muted mt-1 [overflow-wrap:anywhere]">
           {staff.fullName} · {ROLE_LABELS[staff.role]}
         </p>
+        <OpsInstallLink className="mt-1" />
       </header>
 
       <Panel

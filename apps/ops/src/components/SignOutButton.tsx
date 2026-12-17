@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { createBrowserClient } from "@takemore/db";
 
-export default function SignOutButton({ compact }: { compact?: boolean }) {
+export default function SignOutButton({ compact, className = "" }: { compact?: boolean; className?: string }) {
   const router = useRouter();
 
   async function signOut() {
@@ -20,7 +20,7 @@ export default function SignOutButton({ compact }: { compact?: boolean }) {
       onClick={signOut}
       className={`text-muted hover:text-white transition-colors ${
         compact ? "text-[11px]" : "text-xs"
-      }`}
+      } ${className}`}
     >
       Sign out
     </button>

@@ -48,7 +48,7 @@ export default function PurchasesBrowser({ initial }: { initial: PurchaseMatch[]
   return (
     <div className="space-y-4">
       <Panel>
-        <form ref={form} onSubmit={search} autoComplete="off" className="grid lg:grid-cols-[2fr_1fr_1fr_auto] items-end gap-3">
+        <form ref={form} onSubmit={search} autoComplete="off" className="grid sm:grid-cols-2 xl:grid-cols-[2fr_1fr_1fr_auto] items-end gap-3">
           <Field label="Search purchases"><Input name="query" maxLength={120} placeholder="Purchase, seller, paper reference or stock code" /></Field>
           <Field label="From"><Input name="from" type="date" /></Field>
           <Field label="To"><Input name="to" type="date" /></Field>
@@ -72,7 +72,7 @@ export default function PurchasesBrowser({ initial }: { initial: PurchaseMatch[]
             {rows.map(row => (
               <li key={row.id}>
                 <Link href={`/purchases/${row.id}`} className="flex flex-wrap items-center justify-between gap-2 py-3 hover:text-accent">
-                  <div>
+                  <div className="min-w-0 flex-1 basis-40 [overflow-wrap:anywhere]">
                     <p className="text-sm font-medium">{row.purchase_number} <span className="ml-2 font-light">{row.seller_name}</span></p>
                     <p className="text-xs text-muted">{purchaseDate(row.purchased_at)}{row.paper_reference && ` · Paper ${row.paper_reference}`}</p>
                   </div>

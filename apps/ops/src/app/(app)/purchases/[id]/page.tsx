@@ -109,7 +109,7 @@ export default async function PurchasePage({ params }: { params: Promise<{ id: s
   const href = `/api/purchases/${id}`;
 
   return (
-    <div className="max-w-6xl space-y-4">
+    <div className="max-w-6xl space-y-4 [overflow-wrap:anywhere]">
       <Link href="/purchases" className="text-sm text-accent">← Purchases</Link>
       <header className="flex flex-wrap gap-3 items-center justify-between">
         <div>

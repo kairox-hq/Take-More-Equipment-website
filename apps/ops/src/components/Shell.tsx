@@ -114,6 +114,8 @@ const WEBSITE: NavItem = {
   icon: "solar:global-linear",
 };
 
+const mobileHeaderLink = "flex size-11 shrink-0 items-center justify-center rounded-xl transition-colors";
+
 /** A count that only exists when it is worth interrupting someone for. */
 function Badge({ count, className = "" }: { count?: number; className?: string }) {
   if (!count) return null;
@@ -150,7 +152,7 @@ export default function Shell({
   const rail = [...nav, ORDERS, ...(purchasesAllowed ? [PURCHASES] : []), ...(canManageTeam(staff.role) ? [] : [TEAM]), WEBSITE];
 
   return (
-    <div className="min-h-dvh flex flex-col md:flex-row">
+    <div className="ops-viewport flex flex-col desktop:flex-row">
       {/* Desktop rail.
 
           Pinned: the rail is one viewport tall and sticks to the top, so a long
@@ -166,8 +168,8 @@ export default function Shell({
           overlay on top, while a dialog opened from a page — same level, later
           in the document — still covers the rail as a modal should. */}
       <aside
-        className="hidden md:flex md:w-56 lg:w-64 shrink-0 flex-col border-r border-border bg-card/40
-                   md:sticky md:top-0 md:z-50 md:h-dvh md:self-start"
+        className="hidden desktop:flex w-56 lg:w-64 shrink-0 flex-col border-r border-border bg-card/40
+                   sticky top-[var(--ops-safe-top)] z-50 self-start h-[calc(100dvh-var(--ops-safe-top)-var(--ops-safe-bottom))]"
       >
         <div className="px-5 py-6">
           <div className="flex items-center space-x-3 mb-1">
@@ -245,17 +247,17 @@ export default function Shell({
       </aside>
 
       {/* Mobile header */}
-      <header className="md:hidden flex items-center justify-between px-4 py-3 border-b border-border">
-        <div className="flex items-center space-x-2.5">
-          <div className="w-4 h-1 rounded-full bg-accent" />
+      <header className="desktop:hidden flex flex-wrap items-center justify-between px-2 py-2 border-b border-border">
+        <div className="flex shrink-0 items-center gap-2 pl-1">
+          <div className="hidden sm:block w-4 h-1 rounded-full bg-accent" />
           <span className="text-sm font-medium tracking-tight">Ops</span>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="ml-auto flex max-w-full flex-wrap items-center justify-end sm:gap-2">
           <GlobalSearch />
           <NavLink
             href={ORDERS.href}
             ariaLabel="Orders"
-            className="transition-colors flex items-center"
+            className={mobileHeaderLink}
             idle="text-muted active:text-accent"
             active="text-accent"
           >
@@ -265,7 +267,7 @@ export default function Shell({
             <NavLink
               href={PURCHASES.href}
               ariaLabel="Purchases"
-              className="transition-colors flex items-center"
+              className={mobileHeaderLink}
               idle="text-muted active:text-accent"
               active="text-accent"
             >
@@ -275,7 +277,7 @@ export default function Shell({
           <NavLink
             href={WEBSITE.href}
             ariaLabel="View the website"
-            className="transition-colors flex items-center"
+            className={mobileHeaderLink}
             idle="text-muted active:text-accent"
             active="text-accent"
           >
@@ -283,30 +285,33 @@ export default function Shell({
           </NavLink>
           <Link
             href="/account"
-            className="text-[11px] text-muted hover:text-white transition-colors"
+            aria-label="Account"
+            title="Account"
+            className={`${mobileHeaderLink} text-muted hover:text-white`}
           >
-            {staff.fullName}
+            <iconify-icon icon="solar:user-linear" width="18" height="18" noobserver="" />
           </Link>
-          <SignOutButton compact />
+          <SignOutButton compact className="min-h-11 min-w-11 shrink-0 whitespace-nowrap" />
         </div>
       </header>
 
-      {/* pb-24 on mobile keeps the last row clear of the fixed bottom nav. */}
       <main className="flex-1 min-w-0">
         <ConnectionBanner />
-        <div className="p-4 md:p-6 pb-24 md:pb-6">{children}</div>
+        <div className="p-4 pb-[calc(5rem+var(--ops-safe-bottom))] desktop:p-6">{children}</div>
       </main>
 
       {/* Mobile bottom nav */}
       <nav
-        className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-border bg-background/95
-                   backdrop-blur-md flex items-stretch"
+        aria-label="Main navigation"
+        className="desktop:hidden fixed bottom-0 inset-x-0 z-30 border-t border-border bg-background
+                   flex items-stretch pb-[var(--ops-safe-bottom)]
+                   pl-[var(--ops-safe-left)] pr-[var(--ops-safe-right)]"
       >
         {nav.map((item) => (
           <NavLink
             key={item.href}
             href={item.href}
-            className="relative flex-1 flex flex-col items-center gap-1 py-2.5 text-[10px] transition-colors"
+            className="relative flex-1 min-w-0 min-h-12 flex flex-col items-center justify-center gap-1 py-2 text-[10px] transition-colors"
             idle="font-light text-white/70 active:text-accent"
             // No wash down here: the bar is five slots wide on a phone and a
             // tinted block reads as a pressed button rather than a location.
@@ -324,7 +329,7 @@ export default function Shell({
         ))}
         {/* One slot, two things you can start. It asks rather than assuming —
             see NewButton. */}
-        <NewButton className="flex-1 flex flex-col items-center justify-center gap-1 py-2.5 text-[10px] font-medium text-accent" />
+        <NewButton className="flex-1 min-w-0 min-h-12 flex flex-col items-center justify-center gap-1 py-2 text-[10px] font-medium text-accent" />
       </nav>
     </div>
   );

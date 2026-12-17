@@ -1,4 +1,5 @@
 import Shell from "@/components/Shell";
+import IconifyLoader from "@/components/IconifyLoader";
 import { requireStaff, supabase } from "@/lib/supabase";
 import { countQueuedOutreach } from "@/lib/leads";
 import { hasPurchaseAccess } from "@/lib/purchases";
@@ -42,6 +43,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   return (
     <Shell staff={staff} pendingCount={pendingCount} queuedCount={queuedCount} purchasesAllowed={purchasesAllowed}>
+      <IconifyLoader />
       {children}
     </Shell>
   );

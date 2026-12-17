@@ -27,7 +27,7 @@ export default async function ItemsPage() {
         <div className="flex flex-wrap gap-2">
           <Link href="/consignment" className="rounded-xl border border-border px-4 py-2.5 text-sm hover:border-white/25">Consignment</Link>
           <NewItemButton
-          formClassName="hidden md:block shrink-0"
+          formClassName="hidden desktop:block shrink-0"
           className="inline-flex items-center gap-2 bg-accent text-background rounded-xl
                      px-4 py-2.5 text-sm font-medium hover:opacity-90 transition-opacity"
         >

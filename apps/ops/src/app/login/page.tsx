@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { staffState } from "@/lib/supabase";
 import LoginForm from "./LoginForm";
 import SignOutButton from "@/components/SignOutButton";
+import { OpsInstallLink } from "@/components/OpsInstall";
 
 export default async function LoginPage({
   searchParams,
@@ -25,7 +26,7 @@ export default async function LoginPage({
   const revoked = !!flagged || state.state === "revoked";
 
   return (
-    <main className="min-h-dvh flex items-center justify-center px-6 py-12">
+    <main className="ops-viewport flex items-center justify-center px-6 py-8">
       <div className="w-full max-w-sm">
         <div className="mb-8">
           <div className="flex items-center space-x-3 mb-4">
@@ -56,6 +57,7 @@ export default async function LoginPage({
         )}
 
         <LoginForm />
+        <div className="mt-3 text-center"><OpsInstallLink /></div>
       </div>
     </main>
   );

@@ -31,6 +31,10 @@ Scope only. Read on demand; this file is not loaded automatically.
   else on the invoice is set and verified; this is the one fact still worth
   seeing at source.
 
+## December 2026
+
+- Staff can reach OPS from the store footer and install it from the sign-in or Account page. The mobile layout supports landscape and leaves space around display cutouts.
+
 ## Shipped, 26 August 2026 — launch-readiness pass
 - **Production wiped of demo data.** Every invented machine, customer, order and invoice
   is gone; codes restart at `A001`, orders at `ORD-0001`, invoices at `INV-0015`.

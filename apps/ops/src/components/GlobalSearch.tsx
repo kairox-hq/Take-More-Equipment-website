@@ -40,6 +40,7 @@ export default function GlobalSearch() {
   const [query, setQuery] = useState("");
   const [cursor, setCursor] = useState(0);
   const input = useRef<HTMLInputElement | null>(null);
+  const trigger = useRef<HTMLButtonElement | null>(null);
 
   const { hits, loading, tooShort, failed } = useLiveSearch<Hit>(query, async (term) => {
     const client = createBrowserClient();
@@ -60,7 +61,7 @@ export default function GlobalSearch() {
   // ⌘K / Ctrl-K from anywhere.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k" && trigger.current?.getClientRects().length) {
         event.preventDefault();
         setOpen((was) => !was);
       }
@@ -89,10 +90,11 @@ export default function GlobalSearch() {
   if (!open) {
     return (
       <button
+        ref={trigger}
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Search stock and clients"
-        className="w-9 h-9 rounded-xl border border-border flex items-center justify-center text-muted hover:text-white hover:border-white/25 transition-colors"
+        className="size-11 desktop:size-9 shrink-0 rounded-xl border border-border flex items-center justify-center text-muted hover:text-white hover:border-white/25 transition-colors"
       >
         <iconify-icon icon="solar:magnifer-linear" width="16" height="16"></iconify-icon>
       </button>
@@ -102,15 +104,17 @@ export default function GlobalSearch() {
   return (
     <>
       <button
+        ref={trigger}
         type="button"
         aria-label="Search stock and clients"
-        className="w-9 h-9 rounded-xl border border-accent/40 text-accent flex items-center justify-center"
+        className="size-11 desktop:size-9 shrink-0 rounded-xl border border-accent/40 text-accent flex items-center justify-center"
       >
         <iconify-icon icon="solar:magnifer-linear" width="16" height="16"></iconify-icon>
       </button>
 
       <div
-        className="fixed inset-0 z-50 bg-background/80 backdrop-blur-sm flex items-start justify-center p-4 pt-[12vh]"
+        className="fixed inset-0 z-50 bg-background/80 backdrop-blur-sm flex items-start justify-center
+                   pt-[max(8dvh,calc(1rem+var(--ops-safe-top)))] pl-[calc(1rem+var(--ops-safe-left))] pr-[calc(1rem+var(--ops-safe-right))]"
         role="dialog"
         aria-modal="true"
         aria-label="Search"
@@ -143,7 +147,7 @@ export default function GlobalSearch() {
                 }
               }}
               placeholder="A machine, a code, a name, a number…"
-              className="flex-1 bg-transparent text-sm font-light text-white/90 placeholder:text-muted/70 focus:outline-none"
+              className="min-w-0 flex-1 bg-transparent text-sm font-light text-white/90 placeholder:text-muted/70 focus:outline-none"
               autoComplete="off"
               spellCheck={false}
             />

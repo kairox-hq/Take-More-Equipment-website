@@ -42,6 +42,9 @@ export default function Footer() {
         <a href={`mailto:${site.email}`} className="hover:text-white transition-colors">
           {site.email}
         </a>
+        <a href="https://takemore-ops.vercel.app/login" className="hover:text-white transition-colors">
+          Staff login
+        </a>
       </nav>
     </footer>
   );

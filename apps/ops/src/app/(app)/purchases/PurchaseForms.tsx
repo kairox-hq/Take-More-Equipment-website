@@ -101,7 +101,7 @@ export function SellerSearch({ selectable = false, initial, onSelect }: {
   if (chosen && selectable) return (
     <div className="flex items-center justify-between gap-3 border border-border p-3 rounded-xl">
       <input type="hidden" name="seller_id" value={chosen.id} />
-      <p className="text-sm">{chosen.full_name}</p>
+      <p className="min-w-0 text-sm [overflow-wrap:anywhere]">{chosen.full_name}</p>
       <Button type="button" variant="ghost" onClick={() => setChosen(undefined)}>Change seller</Button>
     </div>
   );
@@ -121,7 +121,7 @@ export function SellerSearch({ selectable = false, initial, onSelect }: {
         <ul className="divide-y divide-white/5">
           {results.map(seller => (
             <li key={seller.id} className="flex justify-between items-center gap-2 py-2">
-              <span className="text-sm">
+              <span className="min-w-0 text-sm [overflow-wrap:anywhere]">
                 {seller.full_name}
                 <span className="block text-xs text-muted">
                   {seller.document_type === "id" ? "ID" : "Passport"} ending {seller.document_end} · Tel ending {seller.phone_end}

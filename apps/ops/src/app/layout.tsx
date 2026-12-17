@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Figtree } from "next/font/google";
-import IconifyLoader from "@/components/IconifyLoader";
+import { OpsInstallProvider } from "@/components/OpsInstall";
 import "./globals.css";
 
 const figtree = Figtree({
@@ -47,6 +47,7 @@ export const viewport: Viewport = {
   // Mobile-first: this is used one-handed in a warehouse.
   width: "device-width",
   initialScale: 1,
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -81,8 +82,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <link rel="preconnect" href={supabaseOrigin} crossOrigin="anonymous" />
           </>
         )}
-        <IconifyLoader />
-        {children}
+        <OpsInstallProvider>{children}</OpsInstallProvider>
       </body>
     </html>
   );

@@ -3,10 +3,19 @@
 @tailwind utilities;
 
 body {
+  --ops-safe-top: env(safe-area-inset-top, 0px);
+  --ops-safe-right: env(safe-area-inset-right, 0px);
+  --ops-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --ops-safe-left: env(safe-area-inset-left, 0px);
   background-color: #080805;
   color: #ffffff;
   font-family: var(--font-figtree), "Figtree", sans-serif;
   -webkit-font-smoothing: antialiased;
+  padding: var(--ops-safe-top) var(--ops-safe-right) var(--ops-safe-bottom) var(--ops-safe-left);
+}
+
+.ops-viewport {
+  min-height: calc(100dvh - var(--ops-safe-top) - var(--ops-safe-bottom));
 }
 
 /* Shared with the storefront. The nav rail and any overlay use it. */
@@ -31,14 +40,12 @@ iconify-icon:not([width]):not([height]) {
   height: 1em;
 }
 
-/* Warehouse phones: stop iOS zooming the viewport when a field takes focus.
-   Anything under 16px triggers it, and a form that jumps on every tap is a
-   form nobody finishes in ninety seconds. */
-@media (max-width: 767px) {
-  input,
-  select,
-  textarea {
+/* Keep fields legible when focused on a phone, including landscape. */
+@media (max-width: 767px), (max-width: 1023px) and (max-height: 499px), (pointer: coarse) {
+  :is(input, select, textarea):not([type="checkbox"], [type="radio"], [type="range"], [type="hidden"], [type="submit"]) {
     font-size: 16px;
+    min-width: 0;
+    max-width: 100%;
   }
 }
 

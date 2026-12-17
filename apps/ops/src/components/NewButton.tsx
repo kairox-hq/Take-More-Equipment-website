@@ -65,14 +65,16 @@ export default function NewButton({
             type="button"
             aria-label="Close"
             onClick={() => setOpen(false)}
-            className="md:hidden fixed inset-0 z-40 bg-background/70 backdrop-blur-sm"
+            className="desktop:hidden fixed inset-0 z-40 bg-background/70 backdrop-blur-sm"
           />
 
           <div
             role="dialog"
             aria-label="What are you starting?"
-            className="md:hidden fixed inset-x-3 bottom-[76px] z-50 rounded-2xl border border-border
-                       bg-card p-3 space-y-2 shadow-2xl"
+            className="desktop:hidden fixed left-[calc(0.75rem+var(--ops-safe-left))]
+                       right-[calc(0.75rem+var(--ops-safe-right))] bottom-[calc(4.75rem+var(--ops-safe-bottom))]
+                       max-h-[calc(100dvh-5.5rem-var(--ops-safe-bottom)-var(--ops-safe-top))] overflow-y-auto
+                       z-50 rounded-2xl border border-border bg-card p-3 space-y-2 shadow-2xl"
           >
             <p className="text-[11px] font-light text-muted px-1 pb-1">
               What are you starting?
